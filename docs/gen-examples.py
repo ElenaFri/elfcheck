@@ -66,13 +66,14 @@ def render(lines, out, label, cols):
 
 
 clean = [
-    "$ elfcheck --triage ./elfcheck",
+    "$ elfcheck --triage /usr/bin/elfcheck",
     "Triage:",
     "  [LOW]    no RELRO (GOT is writable)",
     "  [LOW]    no PIE (fixed load address)",
     "  [LOW]    no stack canary",
     "  [LOW]    CET not fully enabled (IBT/SHSTK)",
-    "  Summary: 0 high, 0 medium, 4 low, 0 info",
+    "  [INFO]   no symbol table (.symtab stripped)",
+    "  Summary: 0 high, 0 medium, 4 low, 1 info",
     "",
     "$ echo $?",
     "0",

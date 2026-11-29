@@ -15,10 +15,12 @@ On a terminal, `--triage` color-codes findings by severity (red HIGH, yellow
 MED, cyan LOW, grey INFO). Output stays plain text when redirected or piped, and
 `--json` is never colored.
 
-A severity-ranked verdict with a CI-friendly exit code. A clean binary trips
-nothing and exits 0:
+A severity-ranked verdict with a CI-friendly exit code. The installed binary
+trips no gate and exits 0 — the four LOW findings are the deliberate
+cost of a hand-written, freestanding design, and the INFO one just notes the
+shipped binary is stripped (no debug symbols):
 
-![elfcheck triage of a clean binary: four cyan LOW findings and exit code 0](docs/triage-clean.svg)
+![elfcheck triage of the installed binary: four cyan LOW findings, one grey INFO for the stripped symtab, and exit code 0](docs/triage-clean.svg)
 
 A binary with an executable stack raises a HIGH finding and fails the gate
 (exit 2), so `elfcheck -t` can block a build or deploy without parsing any text.
