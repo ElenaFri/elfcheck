@@ -9,16 +9,19 @@ permissions:
   contents: read
 
 jobs:
-  mutation-campaign:
+  mutation-and-coverage-campaign:
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y nasm binutils make gcc python3
+          sudo apt-get install -y nasm binutils make gcc g++ python3 python3-dev \
+            python3-setuptools automake cmake git flex bison pkg-config \
+            libglib2.0-dev libpixman-1-dev libtool-bin zlib1g-dev \
+            meson ninja-build
 
       - name: Build elfcheck
         run: make
@@ -26,11 +29,26 @@ jobs:
       - name: Run extended parser mutation campaign
         run: make fuzz-campaign FUZZ_CASES=512 FUZZ_SEED=${{ github.run_id }}
 
-      - name: Upload failing input and reproduction details
+      - name: Build pinned AFL++ with QEMU binary instrumentation
+        run: |
+          git clone --depth 1 --branch v5.03c \
+            https://github.com/AFLplusplus/AFLplusplus.git "$RUNNER_TEMP/AFLplusplus"
+          test "$(git -C "$RUNNER_TEMP/AFLplusplus" rev-parse HEAD)" = \
+            "dbaf11913c1b2702dee5b4d3dcfffd52f1defe50"
+          make -C "$RUNNER_TEMP/AFLplusplus" source-only NO_NYX=1
+          cd "$RUNNER_TEMP/AFLplusplus/qemu_mode"
+          ./build_qemu_support.sh
+
+      - name: Verify AFL++ QEMU instrumentation and run coverage-guided campaigns
+        run: make fuzz-afl AFL_HOME="$RUNNER_TEMP/AFLplusplus" AFL_SECONDS=60
+
+      - name: Upload failing inputs, AFL++ queues and reproduction details
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: elfcheck-fuzz-failure
-          path: build/fuzz-failures/
+          name: elfcheck-fuzz-findings
+          path: |
+            build/fuzz-failures/
+            build/afl-qemu/
           if-no-files-found: ignore
           retention-days: 30

@@ -7,7 +7,8 @@
 #   make run ARGS=f run against a file
 #   make test       build and run the test suite
 #   make fuzz-smoke run a bounded deterministic mutation smoke test
-#   make fuzz-campaign run an extended deterministic fuzz campaign
+#   make fuzz-campaign run an extended deterministic mutation campaign
+#   make fuzz-afl    run coverage-guided AFL++ QEMU fuzzing (AFL_HOME=...)
 #   make coverage   run tests under kcov and generate a source coverage report
 #   make install    install the binary and manpage (PREFIX=/usr/local, DESTDIR=)
 #   make uninstall  remove them
@@ -27,6 +28,9 @@ KCOV      ?= kcov
 FUZZ_CASES ?= 16
 FUZZ_SEED ?= 0xE1FC0DE
 FUZZ_ARTIFACTS_DIR ?= build/fuzz-failures
+AFL_HOME ?=
+AFL_SECONDS ?= 60
+AFL_OUTPUT_DIR ?= build/afl-qemu
 COVERAGE_DIR ?= coverage
 
 TARGET    := elfcheck
@@ -74,7 +78,7 @@ NASMFLAGS ?= -f elf64 -g -F dwarf -Wall -w-reloc-rel-dword -w-reloc-abs-qword
 # reports missing-PT_GNU_STACK-section.
 LDFLAGS   ?= -nostdlib -no-pie -z noexecstack
 
-.PHONY: all run test fuzz-smoke fuzz-campaign coverage install uninstall deb rpm rpm-sign clean
+.PHONY: all run test fuzz-smoke fuzz-campaign fuzz-afl coverage install uninstall deb rpm rpm-sign clean
 
 all: $(TARGET)
 
@@ -110,6 +114,11 @@ fuzz-smoke: $(TARGET)
 # tune the number of random mutations per target.
 fuzz-campaign: FUZZ_CASES = 512
 fuzz-campaign: fuzz-smoke
+
+# AFL++ must be built with its QEMU helper (afl-qemu-trace); see the scheduled
+# workflow for the pinned setup. Each mode gets an independent coverage corpus.
+fuzz-afl: $(TARGET)
+	AFL_HOME="$(AFL_HOME)" bash ./tests/run_afl_qemu.sh "$(TARGET)" "$(AFL_SECONDS)" "$(AFL_OUTPUT_DIR)"
 
 coverage:
 	@command -v $(KCOV) >/dev/null 2>&1 || { \

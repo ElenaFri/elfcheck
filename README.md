@@ -116,6 +116,21 @@ reproduce a run; the campaign prints its seed. Weekly GitHub Actions runs use a
 new seed each time and save the exact failing input and reproduction details as
 a workflow artifact if they find a crash, timeout or malformed report.
 
+For coverage-guided fuzzing, build AFL++ with its QEMU helper (the scheduled
+workflow pins AFL++ v5.03c and builds it with `NO_NYX=1`), then run each parser
+mode in a separate campaign:
+
+```bash
+make fuzz-afl AFL_HOME=/path/to/AFLplusplus AFL_SECONDS=60
+```
+
+The command requires `afl-fuzz`, `afl-showmap` and `afl-qemu-trace` in
+`AFL_HOME`. It first checks that QEMU can collect coverage from `elfcheck`; the
+four campaigns then run for the requested number of seconds each. Results go
+under `build/afl-qemu/` by default. Choose a fresh `AFL_OUTPUT_DIR` for each
+run; the script refuses to overwrite an existing output directory. See
+`.github/workflows/fuzz.yml` for the pinned AFL++ build and its dependencies.
+
 Install the binary and manpage (honours `PREFIX` and `DESTDIR`):
 
 ```bash
@@ -354,7 +369,8 @@ Limitations to keep in mind:
 - Hardening and triage findings are advisory and static: they judge what the
   binary *declares*, not what a CPU or loader enforces at runtime, and a clean
   verdict does not prove the code is bug-free. elfcheck is not a source auditor
-  or a fuzzer.
+  or a general-purpose fuzzer; its parser is targeted by deterministic mutation
+  tests and a scheduled AFL++ QEMU workflow.
 - The parser reads untrusted input by hand in assembly. Header entry counts are
   bounded against the real file size and reserved escape values are rejected, so
   a malformed file yields bounded, meaningful output instead of reading padding
@@ -367,9 +383,11 @@ Limitations to keep in mind:
 
 Roadmap / ideas for later:
 
-- [ ] Coverage-guided fuzzing of the parser (e.g. AFL++ in QEMU mode). A weekly
-  field-aware mutation campaign now supplements `make fuzz-smoke`, but it has no
-  coverage feedback and is not a substitute for AFL++.
+- [ ] Validate the coverage-guided AFL++ QEMU campaign with a successful GitHub
+  Actions run. The weekly workflow now builds pinned AFL++ and runs separate
+  campaigns for validation, JSON, triage and disassembly; until CI succeeds, this
+  setup should be treated as unverified. The field-aware mutation campaign
+  remains a useful complement, not a substitute for coverage feedback.
 - [ ] Resolve the `PN_XNUM` / `SHN_XINDEX` extended-numbering escapes instead of
   flagging them as unsupported
 - [ ] Wider instruction coverage in the disassembler

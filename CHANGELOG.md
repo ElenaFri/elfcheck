@@ -7,8 +7,12 @@ release notes: the section matching the tag is published verbatim.
 
 - Added a weekly extended, field-aware parser mutation campaign in GitHub Actions;
   each run uses a distinct recorded seed, and failures preserve the exact input
-  and reproduction details as downloadable workflow artifacts. This complements
-  the bounded smoke test but is not yet coverage-guided fuzzing.
+  and reproduction details as downloadable workflow artifacts.
+- Added a scheduled AFL++ QEMU coverage-guided campaign for validation, JSON,
+  triage and disassembly. The workflow pins AFL++ v5.03c, builds without Nyx,
+  checks QEMU coverage with `afl-showmap` before fuzzing and uploads findings on
+  failure. Local runs use `make fuzz-afl AFL_HOME=/path/to/AFLplusplus`; awaiting
+  a successful CI run to confirm the setup end to end.
 
 ## [1.2.1] - 2026-11-15
 
