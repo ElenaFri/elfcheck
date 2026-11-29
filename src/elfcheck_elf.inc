@@ -77,6 +77,15 @@ print_header:
     movzx eax, word [ehdr + E_PHNUM]
     call print_dec
     PRINT nl
+    cmp word [ehdr + E_PHNUM], PN_XNUM
+    jne .phnum_resolved_done
+    cmp byte [phnum_bad], 0
+    jne .phnum_resolved_done
+    PRINT l_phnum_resolved
+    mov rax, [phnum_value]
+    call print_dec
+    PRINT nl
+.phnum_resolved_done:
 
     PRINT l_shentsize
     movzx eax, word [ehdr + E_SHENTSIZE]
@@ -87,11 +96,31 @@ print_header:
     movzx eax, word [ehdr + E_SHNUM]
     call print_dec
     PRINT nl
+    cmp word [ehdr + E_SHNUM], 0
+    jne .shnum_resolved_done
+    cmp qword [shnum_value], 0
+    je .shnum_resolved_done
+    cmp byte [shnum_bad], 0
+    jne .shnum_resolved_done
+    PRINT l_shnum_resolved
+    mov rax, [shnum_value]
+    call print_dec
+    PRINT nl
+.shnum_resolved_done:
 
     PRINT l_shstrndx
     movzx eax, word [ehdr + E_SHSTRNDX]
     call print_dec
     PRINT nl
+    cmp word [ehdr + E_SHSTRNDX], SHN_XINDEX
+    jne .shstrndx_resolved_done
+    cmp byte [shstrndx_bad], 0
+    jne .shstrndx_resolved_done
+    PRINT l_shstrndx_resolved
+    mov rax, [shstrndx_value]
+    call print_dec
+    PRINT nl
+.shstrndx_resolved_done:
     ret
 
 ; ---------------------------------------------------------------------------
@@ -426,9 +455,17 @@ print_section_to_segment_mapping:
 ;                 [strtab]; number of bytes stored in [strtab_size] (0 on none)
 load_shstrtab:
     mov qword [strtab_size], 0
-    movzx eax, word [ehdr + E_SHSTRNDX]
-    test eax, eax
+    cmp byte [shstrndx_bad], 0
+    jne .lss_ret
+    mov rax, [shstrndx_value]
+    test rax, rax
     jz .lss_ret                ; no string table
+    push rax
+    call effective_shnum
+    mov rdx, rax
+    pop rax
+    cmp rax, rdx
+    jae .lss_ret
 
     movzx ecx, word [ehdr + E_SHENTSIZE]
     imul rax, rcx              ; shstrndx * shentsize
@@ -689,58 +726,165 @@ shdr_type_name:
     ret
 
 ; ---------------------------------------------------------------------------
-; effective_phnum / effective_shnum - return in rax the number of program or
-; section header entries that are safe to enumerate: the declared count when
-; the whole table fits inside the file using the architectural entry size
-; (56 / 64 bytes), otherwise 0. A malformed e_phnum/e_shnum (e.g. the 0xffff
-; the fuzzer injects), a reserved escape value (PN_XNUM / the SHN_LORESERVE
-; range, which are not literal counts), or a bad e_phentsize/e_shentsize
-; therefore stops enumeration instead of driving per-entry reads over arbitrary
-; file bytes, which keeps output bounded on any file size. Requires [filesize];
+; resolve_extended_numbering - decode ELF extended counts/indices from section 0
+; after [filesize] is known. Invalid encodings are recorded for validation and
+; their tables remain unavailable to all enumerators.
+; ---------------------------------------------------------------------------
+resolve_extended_numbering:
+    mov byte [phnum_bad], 0
+    mov byte [shnum_bad], 0
+    mov byte [shnum_reserved], 0
+    mov byte [shstrndx_bad], 0
+    movzx eax, word [ehdr + E_PHNUM]
+    mov [phnum_value], rax
+    movzx eax, word [ehdr + E_SHNUM]
+    mov [shnum_value], rax
+    movzx eax, word [ehdr + E_SHSTRNDX]
+    mov [shstrndx_value], rax
+
+    call read_section_zero
+
+    movzx eax, word [ehdr + E_PHNUM]
+    cmp eax, PN_XNUM
+    jne .ren_shnum
+    cmp byte [shdr0_valid], 1
+    jne .ren_no_phnum_ext
+    mov eax, dword [shdr0 + SH_INFO]
+    mov [phnum_value], rax
+    cmp eax, PN_XNUM
+    jae .ren_shnum
+    mov byte [phnum_bad], 1
+    jmp .ren_shnum
+.ren_no_phnum_ext:
+    mov qword [phnum_value], 0
+    mov byte [phnum_bad], 1
+
+.ren_shnum:
+    movzx eax, word [ehdr + E_SHNUM]
+    cmp eax, SHN_LORESERVE
+    jae .ren_bad_shnum_reserved
+    test eax, eax
+    jnz .ren_shstrndx
+    cmp qword [ehdr + E_SHOFF], 0
+    je .ren_shstrndx
+    cmp byte [shdr0_valid], 1
+    jne .ren_bad_shnum
+    mov rax, [shdr0 + SH_SIZE]
+    mov [shnum_value], rax
+    cmp rax, SHN_LORESERVE
+    jae .ren_shstrndx
+.ren_bad_shnum:
+    mov byte [shnum_bad], 1
+    jmp .ren_shstrndx
+.ren_bad_shnum_reserved:
+    mov qword [shnum_value], 0
+    mov byte [shnum_reserved], 1
+
+.ren_shstrndx:
+    movzx eax, word [ehdr + E_SHSTRNDX]
+    cmp eax, SHN_XINDEX
+    jne .ren_regular_shstrndx
+    cmp byte [shdr0_valid], 1
+    jne .ren_bad_shstrndx
+    mov eax, dword [shdr0 + SH_LINK]
+    mov [shstrndx_value], rax
+    cmp eax, SHN_LORESERVE
+    jae .ren_done
+.ren_bad_shstrndx:
+    mov byte [shstrndx_bad], 1
+    jmp .ren_done
+.ren_regular_shstrndx:
+    cmp eax, SHN_LORESERVE
+    jb .ren_done
+    mov byte [shstrndx_bad], 1
+.ren_done:
+    ret
+
+; Read section header zero only if the complete entry lies in the file and has
+; the required SHT_NULL type. The extended count fields are never trusted before
+; this check succeeds.
+read_section_zero:
+    mov byte [shdr0_valid], 0
+    cmp qword [ehdr + E_SHOFF], 0
+    je .rsz_ret
+    cmp word [ehdr + E_SHENTSIZE], SHDR_SIZE
+    jne .rsz_ret
+    mov rax, [ehdr + E_SHOFF]
+    mov rcx, rax
+    add rcx, SHDR_SIZE
+    jc .rsz_ret
+    cmp rcx, [filesize]
+    ja .rsz_ret
+
+    mov rdi, r12
+    mov rsi, rax
+    xor edx, edx
+    mov eax, SYS_LSEEK
+    syscall
+    test rax, rax
+    js .rsz_ret
+    mov rdi, r12
+    lea rsi, [shdr0]
+    mov edx, SHDR_SIZE
+    mov eax, SYS_READ
+    syscall
+    cmp rax, SHDR_SIZE
+    jne .rsz_ret
+    cmp dword [shdr0 + SH_TYPE], SHT_NULL
+    jne .rsz_ret
+    mov byte [shdr0_valid], 1
+.rsz_ret:
+    ret
+
+; effective_phnum / effective_shnum return in rax the resolved count only when
+; the complete table fits within [filesize] using the expected ELF64 entry size.
+; Invalid extended encodings and malformed tables return zero to every parser.
 ; clobbers rcx only.
 ; ---------------------------------------------------------------------------
 effective_phnum:
+    cmp byte [phnum_bad], 0
+    jne .epn_zero
     movzx ecx, word [ehdr + E_PHENTSIZE]
     cmp ecx, PHDR_SIZE
     jne .epn_zero
-    movzx eax, word [ehdr + E_PHNUM]
-    cmp eax, PN_XNUM           ; reserved escape, not a literal count
-    je .epn_zero
-    test eax, eax
+    mov rax, [phnum_value]
+    test rax, rax
     jz .epn_zero
-    push rax                   ; save declared count
-    imul rax, rcx              ; count * entry size
+    cmp qword [ehdr + E_PHOFF], 0
+    je .epn_zero
+    imul rax, rcx
+    jo .epn_zero
     add rax, [ehdr + E_PHOFF]
-    jc .epn_overflow
+    jc .epn_zero
     cmp rax, [filesize]
-    ja .epn_overflow
-    pop rax                    ; table fits: trust the declared count
+    ja .epn_zero
+    mov rax, [phnum_value]
     ret
-.epn_overflow:
-    add rsp, 8
 .epn_zero:
     xor eax, eax
     ret
 
 effective_shnum:
+    cmp byte [shnum_bad], 0
+    jne .esn_zero
+    cmp byte [shnum_reserved], 0
+    jne .esn_zero
     movzx ecx, word [ehdr + E_SHENTSIZE]
     cmp ecx, SHDR_SIZE
     jne .esn_zero
-    movzx eax, word [ehdr + E_SHNUM]
-    cmp eax, SHN_LORESERVE     ; reserved range, not a literal count
-    jae .esn_zero
-    test eax, eax
+    mov rax, [shnum_value]
+    test rax, rax
     jz .esn_zero
-    push rax
+    cmp qword [ehdr + E_SHOFF], 0
+    je .esn_zero
     imul rax, rcx
+    jo .esn_zero
     add rax, [ehdr + E_SHOFF]
-    jc .esn_overflow
+    jc .esn_zero
     cmp rax, [filesize]
-    ja .esn_overflow
-    pop rax
+    ja .esn_zero
+    mov rax, [shnum_value]
     ret
-.esn_overflow:
-    add rsp, 8
 .esn_zero:
     xor eax, eax
     ret
@@ -790,25 +934,23 @@ validate_structure:
     VP nl
     inc qword [issues]
 .chk_phnum_xnum:
-    ; --- e_phnum must not be the PN_XNUM escape (0xffff) ---
-    ; It is a legal escape, but the real count then lives in section[0].sh_info,
-    ; which elfcheck does not resolve; reading 0xffff as a literal count would be
-    ; wrong, so flag it rather than silently validate an unparsable table.
-    movzx eax, word [ehdr + E_PHNUM]
-    cmp eax, PN_XNUM
-    jne .chk_shnum_resv
+    ; PN_XNUM is valid only when section zero supplies a plausible real count.
+    cmp byte [phnum_bad], 0
+    je .chk_shnum_resv
     VP val_mark
     VP m_phxnum
     inc qword [issues]
 .chk_shnum_resv:
-    ; --- e_shnum must not fall in the reserved SHN_LORESERVE..0xffff range ---
-    ; Valid files with that many sections set e_shnum=0 and stash the real count
-    ; in section[0].sh_size; a literal reserved value is malformed.
-    movzx eax, word [ehdr + E_SHNUM]
-    cmp eax, SHN_LORESERVE
-    jb .chk_phentsize
+    cmp byte [shnum_reserved], 0
+    je .chk_shnum_ext
     VP val_mark
     VP m_shresv
+    inc qword [issues]
+.chk_shnum_ext:
+    cmp byte [shnum_bad], 0
+    je .chk_phentsize
+    VP val_mark
+    VP m_shnum_ext
     inc qword [issues]
 .chk_phentsize:
     ; --- e_phentsize == 56 when phnum > 0 ---
@@ -826,10 +968,12 @@ validate_structure:
     VP nl
     inc qword [issues]
 .chk_shentsize:
-    ; --- e_shentsize == 64 when shnum > 0 ---
-    movzx eax, word [ehdr + E_SHNUM]
-    test eax, eax
-    jz .chk_shstrndx
+    ; --- e_shentsize == 64 when a section table is present ---
+    cmp qword [shnum_value], 0
+    jne .check_shentsize
+    cmp qword [ehdr + E_SHOFF], 0
+    je .chk_shstrndx
+.check_shentsize:
     movzx eax, word [ehdr + E_SHENTSIZE]
     cmp eax, SHDR_SIZE
     je .chk_shstrndx
@@ -841,31 +985,35 @@ validate_structure:
     VP nl
     inc qword [issues]
 .chk_shstrndx:
-    ; --- e_shstrndx < shnum (ignore SHN_XINDEX 0xffff) ---
-    movzx eax, word [ehdr + E_SHNUM]
-    test eax, eax
+    cmp byte [shstrndx_bad], 0
+    je .chk_shstr_range
+    VP val_mark
+    VP m_shstr_xindex
+    inc qword [issues]
+    jmp .chk_phtab
+.chk_shstr_range:
+    mov rax, [shstrndx_value]
+    test rax, rax
     jz .chk_phtab
-    movzx eax, word [ehdr + E_SHSTRNDX]
-    cmp eax, 0xffff
-    je .chk_phtab
-    movzx ecx, word [ehdr + E_SHNUM]
-    cmp eax, ecx
+    cmp rax, [shnum_value]
     jb .chk_phtab
     VP val_mark
     VP m_shstrndx
-    movzx eax, word [ehdr + E_SHSTRNDX]
+    mov rax, [shstrndx_value]
     call vdec
     VP m_oorange
-    movzx eax, word [ehdr + E_SHNUM]
+    mov rax, [shnum_value]
     call vdec
     VP m_rparen
     VP nl
     inc qword [issues]
 .chk_phtab:
     ; --- program header table within file ---
-    movzx eax, word [ehdr + E_PHNUM]
-    test eax, eax
+    mov rax, [phnum_value]
+    test rax, rax
     jz .chk_shtab
+    cmp qword [ehdr + E_PHOFF], 0
+    je .phtab_zero
     movzx ecx, word [ehdr + E_PHENTSIZE]
     imul rax, rcx
     add rax, [ehdr + E_PHOFF]
@@ -876,13 +1024,21 @@ validate_structure:
     VP val_mark
     VP m_phtab
     inc qword [issues]
+    jmp .chk_shtab
+.phtab_zero:
+    VP val_mark
+    VP m_phtab_zero
+    inc qword [issues]
 .chk_shtab:
     ; --- section header table within file ---
-    movzx eax, word [ehdr + E_SHNUM]
-    test eax, eax
+    mov rax, [shnum_value]
+    test rax, rax
     jz .chk_segments
+    cmp qword [ehdr + E_SHOFF], 0
+    je .shtab_zero
     movzx ecx, word [ehdr + E_SHENTSIZE]
     imul rax, rcx
+    jo .shtab_bad
     add rax, [ehdr + E_SHOFF]
     jc .shtab_bad
     cmp rax, [filesize]
@@ -890,6 +1046,11 @@ validate_structure:
 .shtab_bad:
     VP val_mark
     VP m_shtab
+    inc qword [issues]
+    jmp .chk_segments
+.shtab_zero:
+    VP val_mark
+    VP m_shtab_zero
     inc qword [issues]
 .chk_segments:
     ; --- per-segment file range checks ---
@@ -1121,11 +1282,10 @@ check_security:
     inc qword [warnings]
 .sections:
     ; --- phase 2: section headers ---
-    ; A raw count of 0 means the section header table is stripped; a nonzero but
-    ; untrustworthy count (bad entsize, oversized, or a reserved escape) must not
-    ; be walked as a table of real sections.
-    cmp word [ehdr + E_SHNUM], 0
-    jne .have_sections
+    ; Only analyze sections when the resolved table is safe to enumerate.
+    call effective_shnum
+    test rax, rax
+    jnz .have_sections
     VP s_noshdr
     inc qword [warnings]
     jmp .stack

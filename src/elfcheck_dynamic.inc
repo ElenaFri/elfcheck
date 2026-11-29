@@ -220,8 +220,9 @@ print_imports:
 analyze_dynamic:
     PRINT dyn_title
     mov byte [dyn_is_static], 0
-    cmp word [ehdr + E_SHNUM], 0
-    jne .ad_haveshn
+    call effective_shnum
+    test rax, rax
+    jnz .ad_haveshn
     PRINT dyn_nosh
     ret
 .ad_haveshn:

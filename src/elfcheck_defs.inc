@@ -43,15 +43,12 @@
 %define ELFDATA2LSB 1
 %define EV_CURRENT  1
 
-; ---- reserved escape values for the header entry counts ----
-; e_phnum == PN_XNUM means the real program-header count lives in the first
-; section header's sh_info; e_shnum in the SHN_LORESERVE..0xffff range is
-; reserved and never a literal section count (the real one lives in the first
-; section header's sh_size when e_shnum is 0). elfcheck does not resolve these
-; extended-numbering escapes, so it must not read the reserved values as literal
-; counts and walk them as a table of entries.
+; ---- reserved escape values for ELF extended numbering ----
+; The actual counts/indices are stored in section header zero when these escapes
+; are used. Never treat an escape value as a literal count or table index.
 %define PN_XNUM       0xffff
 %define SHN_LORESERVE 0xff00
+%define SHN_XINDEX    0xffff
 
 ; Upper bound on the number of per-entry structural issues validate_structure
 ; will print in detail. A deliberately malformed file can claim tens of

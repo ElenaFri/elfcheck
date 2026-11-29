@@ -255,6 +255,7 @@ _start:
     mov rax, 0x7fffffffffffffff   ; lseek failed: don't let it flag everything
 .have_filesize:
     mov [filesize], rax
+    call resolve_extended_numbering
 
     cmp byte [disasm_mode], 0
     jne .emit_disasm

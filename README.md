@@ -53,7 +53,7 @@ threshold:
 - [x] Identify architecture, file type and endianness
 - [x] Display ELF header information
 - [x] Parse and display program headers
-- [x] Parse and display section headers
+- [x] Parse and display section headers, including ELF extended counts and indices
 - [x] Validate file offsets and structure boundaries
 - [x] Detect malformed or truncated ELF files
 - [x] Report structural inconsistencies
@@ -219,6 +219,11 @@ report (pipe through `jq` to pretty-print):
 ./elfcheck --json <file>
 ```
 
+The JSON `header` keeps the raw ELF fields and adds `resolved_phnum`,
+`resolved_shnum` and `resolved_shstrndx`. These report values decoded from
+section header zero when extended numbering is used; malformed escapes are
+reported as `null`.
+
 Disassemble the executable `.text` section (Intel syntax, with addresses and raw
 opcodes). The decoder covers common x86-64 integer instructions, selected SSE operations,
 and a subset of 128- and 256-bit AVX/VEX instructions: packed/scalar floating-point
@@ -372,23 +377,21 @@ Limitations to keep in mind:
   or a general-purpose fuzzer; its parser is targeted by deterministic mutation
   tests and a scheduled AFL++ QEMU workflow.
 - The parser reads untrusted input by hand in assembly. Header entry counts are
-  bounded against the real file size and reserved escape values are rejected, so
-  a malformed file yields bounded, meaningful output instead of reading padding
-  as phantom headers; robustness against adversarial input nonetheless remains
-  an ongoing effort (see the roadmap).
-- The extended-numbering escapes are not resolved: a file that legitimately uses
-  `PN_XNUM` (>= 0xffff program headers) or `SHN_XINDEX` (>= 0xff00 sections,
-  with the real count in section 0) is flagged as unsupported rather than fully
-  parsed. Such files are vanishingly rare in practice.
+  bounded against the real file size, supported extended-numbering values are
+  resolved, and malformed sentinels are rejected. This keeps malformed files
+  from turning padding into phantom headers; robustness against adversarial input
+  nonetheless remains an ongoing effort (see the roadmap).
+- ELF header extended numbering is resolved for `PN_XNUM`, `e_shnum == 0` with
+  a section table, and `SHN_XINDEX` in `e_shstrndx`. Symbol-table entries whose
+  `st_shndx` uses `SHN_XINDEX` still require `SHT_SYMTAB_SHNDX` support, which
+  elfcheck does not yet implement.
 
 Roadmap / ideas for later:
 
-- [ ] Validate the coverage-guided AFL++ QEMU campaign with a successful GitHub
-  Actions run. The weekly workflow now builds pinned AFL++ and runs separate
-  campaigns for validation, JSON, triage and disassembly; until CI succeeds, this
-  setup should be treated as unverified. The field-aware mutation campaign
-  remains a useful complement, not a substitute for coverage feedback.
-- [ ] Resolve the `PN_XNUM` / `SHN_XINDEX` extended-numbering escapes instead of
-  flagging them as unsupported
+- [x] Add coverage-guided AFL++ QEMU fuzzing for validation, JSON, triage and
+  disassembly. The pinned weekly workflow has passed on GitHub Actions; the
+  field-aware mutation campaign remains a useful complement.
+- [x] Resolve ELF header extended numbering (`PN_XNUM`, extended `e_shnum` and
+  `SHN_XINDEX` in `e_shstrndx`), with malformed-count regression tests.
 - [ ] Wider instruction coverage in the disassembler
 - [ ] Richer triage heuristics (more dangerous-import and anomaly patterns)

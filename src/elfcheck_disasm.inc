@@ -104,8 +104,7 @@ find_function_symbol:
     mov eax, [func_table_link]
     test eax, eax
     jz .table_done
-    movzx ecx, word [ehdr + E_SHNUM]
-    cmp eax, ecx
+    cmp rax, [shnum_value]
     jae .table_done
     mov qword [dynstr_len], 0
     call load_dynstr
@@ -174,8 +173,7 @@ select_function_range:
     cmp qword [func_symbol_size], 0
     je .sfr_bad
     mov eax, [func_symbol_shndx]
-    movzx ecx, word [ehdr + E_SHNUM]
-    cmp eax, ecx
+    cmp rax, [shnum_value]
     jae .sfr_bad
     movzx ecx, word [ehdr + E_SHENTSIZE]
     cmp ecx, SHDR_SIZE
@@ -329,8 +327,7 @@ build_disasm_symbol_cache:
     mov eax, [func_table_link]
     test eax, eax
     jz .lt_done
-    movzx ecx, word [ehdr + E_SHNUM]
-    cmp eax, ecx
+    cmp rax, [shnum_value]
     jae .lt_done
     mov qword [dynstr_len], 0
     call load_dynstr
@@ -368,8 +365,7 @@ build_disasm_symbol_cache:
     jz .symbol_next
     cmp eax, 0xffff                  ; SHN_XINDEX is not resolved here
     je .symbol_next
-    movzx ecx, word [ehdr + E_SHNUM]
-    cmp eax, ecx
+    cmp rax, [shnum_value]
     jae .symbol_next
     mov eax, [syment]
     cmp rax, [dynstr_len]

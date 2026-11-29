@@ -102,6 +102,16 @@ json_header:
     movzx eax, word [ehdr + E_PHNUM]
     call print_dec
     PRINT j_comma
+    PRINT jk_resolved_phnum
+    cmp byte [phnum_bad], 0
+    jne .jh_phnum_null
+    mov rax, [phnum_value]
+    call print_dec
+    jmp .jh_shentsize
+.jh_phnum_null:
+    PRINT j_null
+.jh_shentsize:
+    PRINT j_comma
 
     PRINT jk_shentsize
     movzx eax, word [ehdr + E_SHENTSIZE]
@@ -112,11 +122,32 @@ json_header:
     movzx eax, word [ehdr + E_SHNUM]
     call print_dec
     PRINT j_comma
+    PRINT jk_resolved_shnum
+    cmp byte [shnum_bad], 0
+    jne .jh_shnum_null
+    cmp byte [shnum_reserved], 0
+    jne .jh_shnum_null
+    mov rax, [shnum_value]
+    call print_dec
+    jmp .jh_shstrndx
+.jh_shnum_null:
+    PRINT j_null
+.jh_shstrndx:
+    PRINT j_comma
 
     PRINT jk_shstrndx
     movzx eax, word [ehdr + E_SHSTRNDX]
     call print_dec
-
+    PRINT j_comma
+    PRINT jk_resolved_shstrndx
+    cmp byte [shstrndx_bad], 0
+    jne .jh_shstrndx_null
+    mov rax, [shstrndx_value]
+    call print_dec
+    jmp .jh_close
+.jh_shstrndx_null:
+    PRINT j_null
+.jh_close:
     PRINT j_rbrace
     ret
 
@@ -353,8 +384,9 @@ json_security:
 .js_shdr:
     PRINT j_comma
     PRINT jk_hasshdr
-    cmp word [ehdr + E_SHNUM], 0
-    je .js_noshdr
+    call effective_shnum
+    test rax, rax
+    jz .js_noshdr
     PRINT j_true
     jmp .js_warn
 .js_noshdr:
@@ -372,8 +404,9 @@ json_dynamic:
     PRINT jk_dynamic
     PRINT j_lbrace
     PRINT jk_static
-    cmp word [ehdr + E_SHNUM], 0
-    je .jd_static
+    call effective_shnum
+    test rax, rax
+    jz .jd_static
     mov eax, 6                  ; SHT_DYNAMIC
     call find_section
     cmp rax, -1

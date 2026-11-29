@@ -256,8 +256,8 @@ run_triage:
 
     ; -------------------------------------------------------------------- LOW
 .t_noshdr:
-    movzx eax, word [ehdr + E_SHNUM]
-    test eax, eax
+    call effective_shnum
+    test rax, rax
     jnz .t_relro
     FINDING SEV_LOW, tri_m_noshdr
 .t_relro:
@@ -304,9 +304,9 @@ run_triage:
 
     ; ------------------------------------------------------------------- INFO
 .t_stripped:
-    movzx eax, word [ehdr + E_SHNUM]
-    test eax, eax
-    jz .t_imp_net              ; no sections at all -> already a LOW finding
+    call effective_shnum
+    test rax, rax
+    jz .t_imp_net              ; no usable sections -> already a LOW finding
     mov eax, 2                 ; SHT_SYMTAB
     call find_section          ; overwrites [shdr] (scratch at this point)
     cmp rax, -1

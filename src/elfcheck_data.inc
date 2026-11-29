@@ -69,9 +69,12 @@ section .rodata
     l_ehsize:       db "  ELF header size:           ", 0
     l_phentsize:    db "  Program header entry size: ", 0
     l_phnum:        db "  Program header count:      ", 0
+    l_phnum_resolved: db "  Resolved program header count: ", 0
     l_shentsize:    db "  Section header entry size: ", 0
     l_shnum:        db "  Section header count:      ", 0
+    l_shnum_resolved: db "  Resolved section header count: ", 0
     l_shstrndx:     db "  Section name index:        ", 0
+    l_shstrndx_resolved: db "  Resolved section name index: ", 0
 
     ; ---- enum value names ----
     s_class32:      db "ELF32", 0
@@ -163,7 +166,9 @@ section .rodata
     m_shstrndx:     db "e_shstrndx=", 0
     m_oorange:      db " out of range (shnum=", 0
     m_phtab:        db "program header table extends past end of file", 10, 0
+    m_phtab_zero:   db "program header table has zero offset for nonzero count", 10, 0
     m_shtab:        db "section header table extends past end of file", 10, 0
+    m_shtab_zero:   db "section header table has zero offset for nonzero count", 10, 0
     m_seg:          db "segment ", 0
     m_sect:         db "section ", 0
     m_past_off:     db " extends past end of file (off=", 0
@@ -171,8 +176,10 @@ section .rodata
     m_size:         db " size=", 0
     m_fmgt:         db " has p_filesz > p_memsz", 0
     m_rparen:       db ")", 0
-    m_phxnum:       db "e_phnum=0xffff uses the PN_XNUM escape (extended program-header count unsupported)", 10, 0
+    m_phxnum:       db "invalid PN_XNUM program-header count (section header zero missing or count < 0xffff)", 10, 0
     m_shresv:       db "e_shnum is in the reserved SHN_LORESERVE range (>= 0xff00)", 10, 0
+    m_shnum_ext:    db "invalid extended e_shnum encoding (section header zero missing or count < 0xff00)", 10, 0
+    m_shstr_xindex: db "invalid extended or reserved e_shstrndx (bad section header zero or reserved index)", 10, 0
     m_issues:       db " issue(s) found", 10, 0
     m_more:         db "  [!] further structural issues suppressed", 10, 0
 
@@ -456,9 +463,12 @@ section .rodata
     jk_ehsize:      db 34, "ehsize", 34, ":", 0
     jk_phentsize:   db 34, "phentsize", 34, ":", 0
     jk_phnum:       db 34, "phnum", 34, ":", 0
+    jk_resolved_phnum: db 34, "resolved_phnum", 34, ":", 0
     jk_shentsize:   db 34, "shentsize", 34, ":", 0
     jk_shnum:       db 34, "shnum", 34, ":", 0
+    jk_resolved_shnum: db 34, "resolved_shnum", 34, ":", 0
     jk_shstrndx:    db 34, "shstrndx", 34, ":", 0
+    jk_resolved_shstrndx: db 34, "resolved_shstrndx", 34, ":", 0
     jk_index:       db 34, "index", 34, ":", 0
     jk_offset:      db 34, "offset", 34, ":", 0
     jk_vaddr:       db 34, "vaddr", 34, ":", 0
@@ -1056,6 +1066,15 @@ section .bss
     ehdr:           resb EHDR_SIZE     ; full ELF header
     phdr:           resb 64            ; one program header entry (56 used)
     shdr:           resb 64            ; one section header entry (64 used)
+    shdr0:          resb SHDR_SIZE     ; section header zero for extended numbering
+    shdr0_valid:    resb 1             ; section zero is present, bounded and SHT_NULL
+    phnum_value:    resq 1             ; resolved program-header count
+    shnum_value:    resq 1             ; resolved section-header count
+    shstrndx_value: resq 1             ; resolved section-name table index
+    phnum_bad:      resb 1             ; malformed PN_XNUM encoding
+    shnum_bad:      resb 1             ; malformed extended section count
+    shnum_reserved: resb 1             ; illegal literal e_shnum in SHN_LORESERVE range
+    shstrndx_bad:   resb 1             ; malformed SHN_XINDEX or reserved index
     strtab:         resb STRTAB_CAP + 1 ; section-name string table (+1 NUL)
     strtab_size:    resq 1             ; bytes actually loaded into strtab
     dynstr:         resb DYNSTR_CAP + 1 ; dynamic string table (+1 NUL)

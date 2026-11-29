@@ -11,8 +11,15 @@ release notes: the section matching the tag is published verbatim.
 - Added a scheduled AFL++ QEMU coverage-guided campaign for validation, JSON,
   triage and disassembly. The workflow pins AFL++ v5.03c, builds without Nyx,
   checks QEMU coverage with `afl-showmap` before fuzzing and uploads findings on
-  failure. Local runs use `make fuzz-afl AFL_HOME=/path/to/AFLplusplus`; awaiting
-  a successful CI run to confirm the setup end to end.
+  failure. The workflow has passed on GitHub Actions; local runs use
+  `make fuzz-afl AFL_HOME=/path/to/AFLplusplus`.
+- Resolved ELF header extended numbering: `PN_XNUM`, `e_shnum == 0` with a
+  section table, and `SHN_XINDEX` for `e_shstrndx` are decoded from section
+  header zero after bounds checks. Human and JSON header reports now show the
+  resolved values; JSON preserves the raw fields and uses `null` when an escape
+  is malformed. Added regressions for valid extended tables and invalid counts.
+- Validation now rejects nonzero header-table counts paired with zero offsets,
+  rather than silently treating the ELF header itself as a table.
 
 ## [1.2.1] - 2026-11-15
 

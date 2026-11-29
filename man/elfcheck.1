@@ -19,7 +19,10 @@ files are rejected explicitly.
 .SS Output modes
 .TP
 .B \-\-json
-Emit the analysis as a single-line JSON object instead of the text report.
+Emit the analysis as a single-line JSON object instead of the text report. The
+header object preserves the raw ELF count and index fields and adds
+resolved_phnum, resolved_shnum and resolved_shstrndx values decoded from section
+header zero. Invalid extended-numbering values are represented as JSON null.
 .TP
 .B \-\-disasm\fR, \fB\-d
 Disassemble the executable .text section (Intel syntax, with addresses and

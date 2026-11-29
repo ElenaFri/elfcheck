@@ -222,8 +222,7 @@ parse_version_needs:
     mov eax, [ver_need_link]
     test eax, eax
     jz .pvn_done
-    movzx ecx, word [ehdr + E_SHNUM]
-    cmp eax, ecx
+    cmp rax, [shnum_value]
     jae .pvn_done
     call load_dynstr
     cmp dword [shdr + SH_TYPE], 3 ; SHT_STRTAB
@@ -333,8 +332,7 @@ parse_version_definitions:
     mov eax, [ver_def_link]
     test eax, eax
     jz .pvd_done
-    movzx ecx, word [ehdr + E_SHNUM]
-    cmp eax, ecx
+    cmp rax, [shnum_value]
     jae .pvd_done
     call load_dynstr
     cmp dword [shdr + SH_TYPE], 3 ; SHT_STRTAB
@@ -669,8 +667,7 @@ walk_symbol_tables:
     mov eax, dword [sym_table_link]
     test eax, eax
     jz .wst_string_ready
-    movzx ecx, word [ehdr + E_SHNUM]
-    cmp eax, ecx
+    cmp rax, [shnum_value]
     jae .wst_string_ready
     call load_dynstr
     cmp dword [shdr + SH_TYPE], 3 ; SHT_STRTAB
@@ -1134,8 +1131,7 @@ walk_relocation_tables:
     mov eax, dword [rel_target_index]
     test eax, eax
     jz .wrt_target_done
-    movzx ecx, word [ehdr + E_SHNUM]
-    cmp eax, ecx
+    cmp rax, [shnum_value]
     jae .wrt_target_done
     movzx ecx, word [ehdr + E_SHENTSIZE]
     imul rax, rcx
@@ -1274,8 +1270,7 @@ load_relocation_symbols:
     mov eax, dword [rel_table_link]
     test eax, eax
     jz .lrs_done
-    movzx ecx, word [ehdr + E_SHNUM]
-    cmp eax, ecx
+    cmp rax, [shnum_value]
     jae .lrs_done
     movzx ecx, word [ehdr + E_SHENTSIZE]
     imul rax, rcx
@@ -1326,8 +1321,7 @@ load_relocation_symbols:
     mov eax, dword [sym_table_link]
     test eax, eax
     jz .lrs_done
-    movzx ecx, word [ehdr + E_SHNUM]
-    cmp eax, ecx
+    cmp rax, [shnum_value]
     jae .lrs_done
     call load_dynstr
     cmp dword [shdr + SH_TYPE], 3 ; SHT_STRTAB

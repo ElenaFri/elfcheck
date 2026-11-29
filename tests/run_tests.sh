@@ -161,9 +161,13 @@ check "bad e_shstrndx detected"      2 "$code" "e_shstrndx"      "$out"
 
 out="$("$RUN_BIN" "$(corrupt_copy shoff.elf 40 4000000000 8)" 2>&1)"; code=$?
 check "bad e_shoff detected"         2 "$code" "section header table extends" "$out"
+out="$("$RUN_BIN" --validate "$(corrupt_copy shoff-zero.elf 40 0 8)" 2>&1)"; code=$?
+check "zero e_shoff with sections is rejected" 2 "$code" "section header table has zero offset" "$out"
 
 out="$("$RUN_BIN" "$(corrupt_copy phoff.elf 32 4000000000 8)" 2>&1)"; code=$?
 check "bad e_phoff detected"         2 "$code" "program header table extends" "$out"
+out="$("$RUN_BIN" --validate "$(corrupt_copy phoff-zero.elf 32 0 8)" 2>&1)"; code=$?
+check "zero e_phoff with segments is rejected" 2 "$code" "program header table has zero offset" "$out"
 
 out="$("$RUN_BIN" --validate "$(corrupt_copy shoff-wrap.elf 40 -1 8)" 2>&1)"; code=$?
 check "wrapped section table end is detected" 2 "$code" "section header table extends" "$out"
@@ -180,14 +184,141 @@ check "bad EI_VERSION is detected" 2 "$code" "unexpected e_ident version=0" "$ou
 out="$("$RUN_BIN" --validate "$(corrupt_copy version.elf 20 0 4)" 2>&1)"; code=$?
 check "bad e_version is detected" 2 "$code" "unexpected e_version=0" "$out"
 
-# 6c. Reserved / escape header counts (PN_XNUM and the SHN_LORESERVE range) are
-#     not literal counts: they must be flagged, and -- critically -- must never
-#     be walked as a table, even on a large file where the bogus table would
-#     "fit". This guards the deliberately-malformed-input robustness goal.
+# 6c. Extended-numbering sentinels must be resolved from section header zero,
+#     while malformed metadata remains rejected before any table is walked.
 out="$("$RUN_BIN" --validate "$(corrupt_copy phnum-xnum.elf 56 65535 2)" 2>&1)"; code=$?
-check "e_phnum PN_XNUM escape is flagged" 2 "$code" "PN_XNUM" "$out"
+check "PN_XNUM without a real count is rejected" 2 "$code" "PN_XNUM" "$out"
 out="$("$RUN_BIN" --validate "$(corrupt_copy shnum-resv.elf 60 65280 2)" 2>&1)"; code=$?
-check "e_shnum reserved range is flagged" 2 "$code" "reserved SHN_LORESERVE" "$out"
+check "literal e_shnum in reserved range is rejected" 2 "$code" "reserved SHN_LORESERVE" "$out"
+
+if command -v python3 >/dev/null 2>&1; then
+    python3 - "$TMP" "$BIN" <<'PY'
+import pathlib
+import struct
+import sys
+
+root = pathlib.Path(sys.argv[1])
+PN_XNUM = 0xFFFF
+SHN_LORESERVE = 0xFF00
+SHN_XINDEX = 0xFFFF
+
+def elf_header(phoff, shoff, phentsize, phnum, shentsize, shnum, shstrndx):
+    header = bytearray(64)
+    header[:7] = b"\x7fELF\x02\x01\x01"
+    struct.pack_into(
+        "<HHIQQQIHHHHHH", header, 16,
+        1, 62, 1, 0, phoff, shoff, 0, 64,
+        phentsize, phnum, shentsize, shnum, shstrndx,
+    )
+    return header
+
+# A valid PN_XNUM file at the sentinel threshold: section zero carries
+# 65,535 program headers.
+phnum = PN_XNUM
+phoff = 64
+phbytes = phnum * 56
+shoff = phoff + phbytes
+header = elf_header(phoff, shoff, 56, PN_XNUM, 64, 1, 0)
+shdr0 = bytearray(64)
+struct.pack_into("<I", shdr0, 44, phnum)  # sh_info
+ph_file = header + bytearray(phbytes) + shdr0
+(root / "extended-phnum.elf").write_bytes(ph_file)
+bad_ph = bytearray(ph_file)
+struct.pack_into("<I", bad_ph, shoff + 44, PN_XNUM - 1)
+(root / "extended-phnum-invalid.elf").write_bytes(bad_ph)
+
+# A valid extended section count plus SHN_XINDEX pointing to the section-name
+# string table above 0xff00; put a tiny .text last so disassembly exercises both.
+shnum = SHN_LORESERVE + 2
+shstrndx = SHN_LORESERVE
+textndx = SHN_LORESERVE + 1
+shoff = 64
+strings = b"\0.shstrtab\0.text\0"
+strings_off = shoff + shnum * 64
+text_off = strings_off + len(strings)
+header = elf_header(0, shoff, 0, 0, 64, 0, SHN_XINDEX)
+sections = bytearray(shnum * 64)
+struct.pack_into("<QII", sections, 32, shnum, shstrndx, 0)
+struct.pack_into(
+    "<IIQQQQIIQQ", sections, shstrndx * 64,
+    1, 3, 0, 0, strings_off, len(strings), 0, 0, 1, 0,
+)
+struct.pack_into(
+    "<IIQQQQIIQQ", sections, textndx * 64,
+    strings.index(b".text"), 1, 6, 0, text_off, 1, 0, 0, 1, 0,
+)
+sh_file = header + sections + strings + b"\xc3"
+(root / "extended-shnum.elf").write_bytes(sh_file)
+bad_shnum = bytearray(sh_file)
+struct.pack_into("<Q", bad_shnum, shoff + 32, SHN_LORESERVE - 1)
+(root / "extended-shnum-invalid.elf").write_bytes(bad_shnum)
+bad_shstr = bytearray(sh_file)
+struct.pack_into("<I", bad_shstr, shoff + 40, 0)
+(root / "extended-shstrndx-invalid.elf").write_bytes(bad_shstr)
+bad_small_shstr = bytearray(pathlib.Path(sys.argv[2]).read_bytes())
+struct.pack_into("<H", bad_small_shstr, 62, SHN_XINDEX)
+(root / "extended-shstrndx-json-invalid.elf").write_bytes(bad_small_shstr)
+PY
+
+    check_json_null() {
+        local file="$1" key="$2" code
+        "$RUN_BIN" --json "$file" >"$file.json" 2>&1; code=$?
+        if [[ "$code" == 2 ]] && python3 - "$file.json" "$key" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    data = json.load(stream)
+assert data["header"][sys.argv[2]] is None
+PY
+        then
+            echo "  PASS: malformed extended field $key is JSON null"
+            pass=$((pass + 1))
+        else
+            echo "  FAIL: malformed extended field $key is JSON null"
+            fail=$((fail + 1))
+        fi
+    }
+
+    out="$("$RUN_BIN" --validate "$TMP/extended-phnum.elf" 2>&1)"; code=$?
+    check "PN_XNUM count is resolved from section zero" 0 "$code" "no structural issues" "$out"
+    out="$("$RUN_BIN" --header "$TMP/extended-phnum.elf" 2>&1)"; code=$?
+    check "header shows resolved PN_XNUM count" 0 "$code" "Resolved program header count: 65535" "$out"
+    out="$("$RUN_BIN" --header "$TMP/extended-shnum.elf" 2>&1)"; code=$?
+    check "header shows resolved e_shnum and SHN_XINDEX" 0 "$code" "Resolved section name index: 65280" "$out"
+    check "header shows the extended section count" 0 "$code" "Resolved section header count: 65282" "$out"
+    out="$("$RUN_BIN" --validate "$TMP/extended-phnum-invalid.elf" 2>&1)"; code=$?
+    check "undersized PN_XNUM count is rejected" 2 "$code" "invalid PN_XNUM" "$out"
+    out="$("$RUN_BIN" --validate "$TMP/extended-shnum-invalid.elf" 2>&1)"; code=$?
+    check "undersized extended e_shnum is rejected" 2 "$code" "invalid extended e_shnum" "$out"
+    out="$("$RUN_BIN" --validate "$TMP/extended-shstrndx-invalid.elf" 2>&1)"; code=$?
+    check "undersized SHN_XINDEX is rejected" 2 "$code" "invalid extended or reserved e_shstrndx" "$out"
+    check_json_null "$TMP/extended-phnum-invalid.elf" resolved_phnum
+    check_json_null "$TMP/extended-shnum-invalid.elf" resolved_shnum
+    check_json_null "$TMP/extended-shstrndx-json-invalid.elf" resolved_shstrndx
+    out="$("$RUN_BIN" --disasm "$TMP/extended-shnum.elf" 2>&1)"; code=$?
+    check "extended e_shnum and SHN_XINDEX locate .text" 0 "$code" "ret" "$out"
+    "$RUN_BIN" --json "$TMP/extended-shnum.elf" >"$TMP/extended-shnum.json" 2>&1; code=$?
+    if [[ "$code" == 0 ]] && python3 - "$TMP/extended-shnum.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    data = json.load(stream)
+header = data["header"]
+assert header["shnum"] == 0
+assert header["resolved_shnum"] == 0xFF02
+assert header["shstrndx"] == 0xFFFF
+assert header["resolved_shstrndx"] == 0xFF00
+assert len(data["section_headers"]) == 0xFF02
+assert data["section_headers"][-1]["name"] == ".text"
+PY
+    then
+        echo "  PASS: JSON resolves extended section counts and SHN_XINDEX"
+        pass=$((pass + 1))
+    else
+        echo "  FAIL: JSON resolves extended section counts and SHN_XINDEX"
+        fail=$((fail + 1))
+    fi
+fi
 
 if command -v python3 >/dev/null 2>&1; then
     # Pad a known-good ELF to 5 MiB so a 0xffff*entsize header table fits inside
@@ -307,6 +438,9 @@ check "--json exits 0 for valid ELF"  0 "$code" '{"header":{'       "$out"
 check "--json has program_headers"   0 "$code" '"program_headers":' "$out"
 check "--json has section_headers"   0 "$code" '"section_headers":' "$out"
 check "--json reports valid:true"    0 "$code" '"valid":true'      "$out"
+check "--json reports resolved program-header count" 0 "$code" '"resolved_phnum":' "$out"
+check "--json reports resolved section count" 0 "$code" '"resolved_shnum":' "$out"
+check "--json reports resolved section-name index" 0 "$code" '"resolved_shstrndx":' "$out"
 
 # flag accepted after the path too
 out="$("$RUN_BIN" "$BIN" --json 2>&1)"; code=$?
