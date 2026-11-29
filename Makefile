@@ -7,6 +7,7 @@
 #   make run ARGS=f run against a file
 #   make test       build and run the test suite
 #   make fuzz-smoke run a bounded deterministic mutation smoke test
+#   make fuzz-campaign run an extended deterministic fuzz campaign
 #   make coverage   run tests under kcov and generate a source coverage report
 #   make install    install the binary and manpage (PREFIX=/usr/local, DESTDIR=)
 #   make uninstall  remove them
@@ -24,6 +25,8 @@ NASM      ?= nasm
 LD        ?= ld
 KCOV      ?= kcov
 FUZZ_CASES ?= 16
+FUZZ_SEED ?= 0xE1FC0DE
+FUZZ_ARTIFACTS_DIR ?= build/fuzz-failures
 COVERAGE_DIR ?= coverage
 
 TARGET    := elfcheck
@@ -71,7 +74,7 @@ NASMFLAGS ?= -f elf64 -g -F dwarf -Wall -w-reloc-rel-dword -w-reloc-abs-qword
 # reports missing-PT_GNU_STACK-section.
 LDFLAGS   ?= -nostdlib -no-pie -z noexecstack
 
-.PHONY: all run test fuzz-smoke coverage install uninstall deb rpm rpm-sign clean
+.PHONY: all run test fuzz-smoke fuzz-campaign coverage install uninstall deb rpm rpm-sign clean
 
 all: $(TARGET)
 
@@ -101,7 +104,12 @@ fuzz-smoke: $(TARGET)
 	for t in /bin/sh /bin/ls; do \
 		if [ -r "$$t" ]; then extra="$$extra $$t"; fi; \
 	done; \
-	python3 ./tests/fuzz_smoke.py --cases $(FUZZ_CASES) ./$(TARGET) $$extra
+	python3 ./tests/fuzz_smoke.py --cases $(FUZZ_CASES) --seed $(FUZZ_SEED) --artifacts-dir "$(FUZZ_ARTIFACTS_DIR)" ./$(TARGET) $$extra
+
+# A larger, reproducible mutation run for scheduled CI. Override FUZZ_CASES to
+# tune the number of random mutations per target.
+fuzz-campaign: FUZZ_CASES = 512
+fuzz-campaign: fuzz-smoke
 
 coverage:
 	@command -v $(KCOV) >/dev/null 2>&1 || { \

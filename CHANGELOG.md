@@ -3,6 +3,13 @@
 Notable changes to elfcheck. This file is the source of the GitHub
 release notes: the section matching the tag is published verbatim.
 
+## [Unreleased]
+
+- Added a weekly extended, field-aware parser mutation campaign in GitHub Actions;
+  each run uses a distinct recorded seed, and failures preserve the exact input
+  and reproduction details as downloadable workflow artifacts. This complements
+  the bounded smoke test but is not yet coverage-guided fuzzing.
+
 ## [1.2.1] - 2026-11-15
 
 - The binary now carries an explicit non-executable `PT_GNU_STACK` (`ld -z

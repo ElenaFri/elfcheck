@@ -109,7 +109,12 @@ make test
 ```
 
 The suite also compares ELF headers, segments, sections, symbol tables and relocations against GNU `readelf`.
-Run the separate, bounded deterministic mutation smoke test with `make fuzz-smoke`.
+Run the bounded deterministic mutation smoke test with `make fuzz-smoke`, or
+start the larger field-aware campaign with `make fuzz-campaign` (override the
+random cases per input with `FUZZ_CASES=2048`). Pass `FUZZ_SEED=12345` to
+reproduce a run; the campaign prints its seed. Weekly GitHub Actions runs use a
+new seed each time and save the exact failing input and reproduction details as
+a workflow artifact if they find a crash, timeout or malformed report.
 
 Install the binary and manpage (honours `PREFIX` and `DESTDIR`):
 
@@ -362,8 +367,9 @@ Limitations to keep in mind:
 
 Roadmap / ideas for later:
 
-- [ ] Continuous fuzzing of the parser (e.g. AFL++), beyond today's bounded
-  `make fuzz-smoke` mutation test (which now also mutates large, padded inputs)
+- [ ] Coverage-guided fuzzing of the parser (e.g. AFL++ in QEMU mode). A weekly
+  field-aware mutation campaign now supplements `make fuzz-smoke`, but it has no
+  coverage feedback and is not a substitute for AFL++.
 - [ ] Resolve the `PN_XNUM` / `SHN_XINDEX` extended-numbering escapes instead of
   flagging them as unsupported
 - [ ] Wider instruction coverage in the disassembler

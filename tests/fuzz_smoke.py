@@ -11,16 +11,51 @@ from pathlib import Path
 
 SEED = 0xE1FC0DE
 TIMEOUT_SECONDS = 1.0
-MAX_OUTPUT_BYTES = 2 * 1024 * 1024
+BASE_OUTPUT_BUDGET_BYTES = 2 * 1024 * 1024
+OUTPUT_BUDGET_PER_INPUT_BYTE = 4
 DEFAULT_RANDOM_CASES = 16
 U64_MAX = (1 << 64) - 1
 
 JSON_ARGS = ["--json"]
 VALIDATE_ARGS = ["--validate"]
 TRIAGE_ARGS = ["--triage"]
-# Bounded disassembly keeps fuzz output under MAX_OUTPUT_BYTES on big binaries.
+# Bounded disassembly keeps output growth under control on big binaries.
 DISASM_ARGS = ["--disasm", "--count", "200"]
 RANDOM_MODES = (JSON_ARGS, TRIAGE_ARGS, DISASM_ARGS, VALIDATE_ARGS)
+
+ELF_HEADER_EDGES = (
+    (16, "H", (0, 1, 2, 3, 0xFFFF)),       # e_type
+    (18, "H", (0, 3, 62, 0xFFFF)),         # e_machine
+    (20, "I", (0, 1, 0xFFFFFFFF)),         # e_version
+    (24, "Q", (0, U64_MAX)),              # e_entry
+    (32, "Q", (0, U64_MAX)),              # e_phoff
+    (40, "Q", (0, U64_MAX)),              # e_shoff
+    (48, "I", (0, 0xFFFFFFFF)),           # e_flags
+    (52, "H", (0, 52, 0xFFFF)),           # e_ehsize
+    (54, "H", (0, 56, 0xFFFF)),           # e_phentsize
+    (56, "H", (0, 1, 0xFFFE, 0xFFFF)),    # e_phnum / PN_XNUM
+    (58, "H", (0, 64, 0xFFFF)),           # e_shentsize
+    (60, "H", (0, 1, 0xFEFF, 0xFF00, 0xFFFF)),  # e_shnum escapes
+    (62, "H", (0, 0xFFFF)),               # e_shstrndx
+)
+
+PROGRAM_HEADER_FIELDS = (
+    (0, "I", (0, 1, 4, 0x6474E551, 0xFFFFFFFF)),
+    (4, "I", (0, 4, 6, 7, 0xFFFFFFFF)),
+    (8, "Q", (0, U64_MAX)),
+    (32, "Q", (0, U64_MAX)),
+    (40, "Q", (0, U64_MAX)),
+    (48, "Q", (0, 1, 4096, U64_MAX)),
+)
+
+SECTION_HEADER_FIELDS = (
+    (0, "I", (0, 1, 2, 8, 0xFFFFFFFF)),
+    (8, "Q", (0, 2, 4, 6, U64_MAX)),
+    (24, "Q", (0, U64_MAX)),
+    (32, "Q", (0, U64_MAX)),
+    (40, "I", (0, 0xFFFFFFFF)),
+    (56, "Q", (0, U64_MAX)),
+)
 
 
 def find_string_section(data):
@@ -69,7 +104,7 @@ def corrupt_string_case(original):
     return None
 
 
-def build_cases(original, target_name, random_cases):
+def build_cases(original, target_name, random_cases, seed=SEED):
     cases = []
 
     def add(name, data, args):
@@ -83,6 +118,40 @@ def build_cases(original, target_name, random_cases):
 
     for length in (0, 3, 4, 63, 64, len(original) - 1):
         add(f"truncated-{length}", original[:length], JSON_ARGS)
+
+    for offset, fmt, values in ELF_HEADER_EDGES:
+        if offset + struct.calcsize(fmt) <= len(original):
+            for value in values:
+                changed(
+                    f"header-{offset}-0x{value:x}",
+                    [(offset, fmt, value)],
+                    VALIDATE_ARGS,
+                )
+
+    # Mutate fields in a few real table entries too. Limit the walk and validate
+    # each offset against both the declared entry size and the actual file.
+    if len(original) >= 64:
+        phoff, shoff = struct.unpack_from("<QQ", original, 32)
+        phentsize, phnum, shentsize, shnum = struct.unpack_from("<HHHH", original, 54)
+        for table_name, table_off, entry_size, count, fields, minimum in (
+            ("program", phoff, phentsize, phnum, PROGRAM_HEADER_FIELDS, 56),
+            ("section", shoff, shentsize, shnum, SECTION_HEADER_FIELDS, 64),
+        ):
+            if not table_off or entry_size < minimum or count in (0, 0xFFFF):
+                continue
+            for index in range(min(count, 3)):
+                base = table_off + index * entry_size
+                for field_off, fmt, values in fields:
+                    field_size = struct.calcsize(fmt)
+                    field_end = base + field_off + field_size
+                    if field_off + field_size > entry_size or field_end > len(original):
+                        continue
+                    for value in values:
+                        changed(
+                            f"{table_name}-{index}-{field_off}-0x{value:x}",
+                            [(base + field_off, fmt, value)],
+                            VALIDATE_ARGS,
+                        )
 
     changed("elf32-class", [(4, "B", 1)], JSON_ARGS)
     changed("big-endian-data", [(5, "B", 2)], JSON_ARGS)
@@ -133,11 +202,14 @@ def build_cases(original, target_name, random_cases):
 
     # Per-target seeded RNG: adding or reordering targets never changes the
     # mutations of the others, so failures stay reproducible from the case name.
-    rng = random.Random(f"{SEED}:{target_name}")
+    rng = random.Random(f"{seed}:{target_name}")
     for index in range(random_cases):
         data = bytearray(original)
         for _ in range(rng.randint(1, 4)):
-            offset = rng.randrange(16, len(data))
+            if rng.random() < 0.65 and len(data) > 16:
+                offset = rng.randrange(16, min(64, len(data)))
+            else:
+                offset = rng.randrange(16, len(data))
             data[offset] ^= rng.randrange(1, 256)
         mode = RANDOM_MODES[index % len(RANDOM_MODES)]
         add(f"random-{index:02d}", bytes(data), mode)
@@ -148,7 +220,6 @@ def build_cases(original, target_name, random_cases):
 def run_case(runner, input_path, args):
     result = subprocess.run(
         [runner, *args, str(input_path)],
-        text=True,
         capture_output=True,
         timeout=TIMEOUT_SECONDS,
         check=False,
@@ -156,31 +227,39 @@ def run_case(runner, input_path, args):
     code = result.returncode
     if code not in (0, 1, 2):
         raise ValueError(f"unexpected exit code {code}")
-    if len(result.stdout.encode()) + len(result.stderr.encode()) > MAX_OUTPUT_BYTES:
-        raise ValueError(f"output exceeded {MAX_OUTPUT_BYTES} bytes")
+    output_budget = (
+        BASE_OUTPUT_BUDGET_BYTES
+        + input_path.stat().st_size * OUTPUT_BUDGET_PER_INPUT_BYTE
+    )
+    if len(result.stdout) + len(result.stderr) > output_budget:
+        raise ValueError(f"output exceeded budget of {output_budget} bytes")
 
+    # Malformed ELF strings can contain arbitrary bytes; output should never
+    # make the Python harness itself crash while decoding a terminal stream.
+    stdout = result.stdout.decode("utf-8", errors="replace")
+    stderr = result.stderr.decode("utf-8", errors="replace")
     mode = args[0]
     if mode == "--json":
         if code in (0, 2):
-            report = json.loads(result.stdout)
+            report = json.loads(stdout)
             validation = report.get("validation")
             if not isinstance(validation, dict):
                 raise ValueError("JSON is missing the validation object")
             if validation.get("valid") is not (code == 0):
                 raise ValueError("JSON validity does not match the exit code")
-        elif result.stdout.strip():
+        elif stdout.strip():
             raise ValueError("error path unexpectedly wrote to stdout")
     elif mode == "--validate":
-        if code == 0 and "no structural issues detected" not in result.stdout:
+        if code == 0 and "no structural issues detected" not in stdout:
             raise ValueError("clean validation did not report success")
-        elif code == 2 and "issue(s) found" not in result.stdout:
+        elif code == 2 and "issue(s) found" not in stdout:
             raise ValueError("invalid structure did not produce a validation summary")
-        elif code == 1 and not (result.stdout or result.stderr):
+        elif code == 1 and not (stdout or stderr):
             raise ValueError("error exit produced no diagnostic")
     elif mode == "--triage":
-        if code in (0, 2) and "Summary:" not in result.stdout:
+        if code in (0, 2) and "Summary:" not in stdout:
             raise ValueError("triage did not produce a summary line")
-        elif code == 1 and not (result.stdout or result.stderr):
+        elif code == 1 and not (stdout or stderr):
             raise ValueError("error exit produced no diagnostic")
     # --disasm: exit code and output bounds are the invariants; the decoder
     # must cope with arbitrary bytes without crashing or hanging.
@@ -195,6 +274,17 @@ def main():
         help="random mutation cases per target (default: %(default)s)",
     )
     parser.add_argument(
+        "--seed",
+        type=lambda value: int(value, 0),
+        default=SEED,
+        help="reproducible random seed (default: %(default)#x)",
+    )
+    parser.add_argument(
+        "--artifacts-dir",
+        type=Path,
+        help="directory where the exact failing input and details are saved",
+    )
+    parser.add_argument(
         "binaries",
         nargs="+",
         help="elfcheck binary (the runner), then extra mutation targets",
@@ -207,6 +297,9 @@ def main():
     targets = [Path(p) for p in args.binaries]
     total = 0
     processed = 0
+    if args.artifacts_dir is not None:
+        args.artifacts_dir.mkdir(parents=True, exist_ok=True)
+
     try:
         with tempfile.TemporaryDirectory(prefix="elfcheck-fuzz-") as tmp:
             input_path = Path(tmp) / "mutated.elf"
@@ -215,7 +308,7 @@ def main():
                     print(f"note: skipping missing target {target}", file=sys.stderr)
                     continue
                 original = target.read_bytes()
-                cases = build_cases(original, target.name, args.cases)
+                cases = build_cases(original, target.name, args.cases, args.seed)
                 for index, (name, data, case_args) in enumerate(cases):
                     input_path.write_bytes(data)
                     try:
@@ -226,11 +319,24 @@ def main():
                         ValueError,
                         json.JSONDecodeError,
                     ) as error:
-                        print(
+                        detail = (
                             f"FAIL: case {index} ({name}, args={case_args}, "
-                            f"seed={SEED}): {error}",
-                            file=sys.stderr,
+                            f"seed={args.seed}): {error}"
                         )
+                        print(detail, file=sys.stderr)
+                        if args.artifacts_dir is not None:
+                            failure_input = (
+                                args.artifacts_dir / f"{target.name}-{name}.elf"
+                            )
+                            failure_input.write_bytes(data)
+                            (args.artifacts_dir / "failure.txt").write_text(
+                                detail + f"\ninput: {failure_input.name}\n",
+                                encoding="utf-8",
+                            )
+                            print(
+                                f"reproducer saved: {failure_input}",
+                                file=sys.stderr,
+                            )
                         return 1
                 total += len(cases)
                 processed += 1
@@ -238,7 +344,7 @@ def main():
         print(f"error: {error}", file=sys.stderr)
         return 2
 
-    print(f"PASS: {total} mutations across {processed} target(s) (seed={SEED})")
+    print(f"PASS: {total} mutations across {processed} target(s) (seed={args.seed})")
     return 0
 
 

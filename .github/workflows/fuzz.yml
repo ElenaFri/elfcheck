@@ -1,0 +1,36 @@
+name: Scheduled parser fuzzing
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutation-campaign:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm binutils make gcc python3
+
+      - name: Build elfcheck
+        run: make
+
+      - name: Run extended parser mutation campaign
+        run: make fuzz-campaign FUZZ_CASES=512 FUZZ_SEED=${{ github.run_id }}
+
+      - name: Upload failing input and reproduction details
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: elfcheck-fuzz-failure
+          path: build/fuzz-failures/
+          if-no-files-found: ignore
+          retention-days: 30
