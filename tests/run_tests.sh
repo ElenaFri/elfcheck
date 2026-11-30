@@ -1481,6 +1481,42 @@ if command -v gcc >/dev/null 2>&1; then
         check "triage flags network import INFO"    0 "$code" "network functions" "$out"
         check_absent "triage: capability imports do not gate CI" 0 "$code" "$TRIAGE_HIGH_TAG" "$out"
     fi
+
+    cat > "$TMP/unsafe-imports.c" <<'EOF'
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+char output[64];
+static void exercise(const char *input, ...)
+{
+    va_list args;
+    va_start(args, input);
+    strcpy(output, input);
+    strcat(output, input);
+    sprintf(output, "%s", input);
+    vsprintf(output, "%s", args);
+    va_end(args);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc > 1)
+        exercise(argv[1], argv[1]);
+    return 0;
+}
+EOF
+    if gcc -O0 -fno-builtin -U_FORTIFY_SOURCE -o "$TMP/unsafe-imports.elf" "$TMP/unsafe-imports.c" 2>/dev/null; then
+        dyn="$("$RUN_BIN" --dynamic "$TMP/unsafe-imports.elf" 2>&1)"; code=$?
+        for import in strcpy strcat sprintf vsprintf; do
+            check "fixture retains $import as a dynamic import" 0 "$code" "$import" "$dyn"
+        done
+        out="$("$RUN_BIN" --triage "$TMP/unsafe-imports.elf" 2>&1)"; code=$?
+        check "triage reports unsafe string/format imports as INFO" 0 "$code" "[INFO]" "$out"
+        check "triage explains these imports are potential indicators" 0 "$code" "potentially unsafe string/format functions" "$out"
+        check_absent "unsafe string/format imports do not gate CI" 0 "$code" "[MED]" "$out"
+    fi
+
     # gets() is banned -> MED finding, CI gate trips (links with a warning)
     printf 'extern char *gets(char*);\nchar b[16];\nint main(void){gets(b);return 0;}\n' > "$TMP/gets.c"
     if gcc -O0 -fno-stack-protector -o "$TMP/gets.elf" "$TMP/gets.c" 2>/dev/null; then
@@ -1514,6 +1550,12 @@ if command -v python3 >/dev/null 2>&1; then
         check "triage JSON gates on banned import" 2 "$code" "" ""
         printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin)["triage"]; assert d["gate_failed"] is True; assert any(f["severity"]=="MED" and "gets()" in f["message"] for f in d["findings"])'
         check "triage JSON reports the banned import" 0 "$?" "" ""
+    fi
+    if [[ -r "$TMP/unsafe-imports.elf" ]]; then
+        out="$("$RUN_BIN" -t --json "$TMP/unsafe-imports.elf" 2>&1)"; code=$?
+        check "unsafe string/format INFO finding does not gate JSON" 0 "$code" "" ""
+        printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin)["triage"]; s=d["summary"]; assert d["gate_failed"] is False and s["high"]==0 and s["medium"]==0; assert any(f["severity"]=="INFO" and "potentially unsafe string/format" in f["message"] for f in d["findings"])'
+        check "JSON identifies unbounded string/format imports as INFO" 0 "$?" "" ""
     fi
 fi
 

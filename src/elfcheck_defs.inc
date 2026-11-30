@@ -106,6 +106,7 @@
 %define CAP_GETS 1          ; banned gets() import            -> MED
 %define CAP_EXEC 2          ; command/process execution family -> LOW
 %define CAP_NET  4          ; network sockets                 -> INFO
+%define CAP_UNBOUNDED 8     ; unbounded string/format imports  -> INFO
 
 ; ---- section-selection filter bits (0 = use the standard report) ----
 %define FILT_HEADER    1

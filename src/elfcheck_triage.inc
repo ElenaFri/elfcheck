@@ -314,8 +314,12 @@ run_triage:
     FINDING SEV_INFO, tri_m_stripped
 .t_imp_net:
     test byte [tri_cap_seen], CAP_NET
-    jz .t_summary
+    jz .t_imp_unbounded
     FINDING SEV_INFO, tri_mi_net
+.t_imp_unbounded:
+    test byte [tri_cap_seen], CAP_UNBOUNDED
+    jz .t_summary
+    FINDING SEV_INFO, tri_mi_unbounded
 
     ; ---------------------------------------------------------------- summary
 .t_summary:

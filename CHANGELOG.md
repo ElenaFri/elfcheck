@@ -5,6 +5,9 @@ release notes: the section matching the tag is published verbatim.
 
 ## [Unreleased]
 
+- Triage now reports imports of `strcpy`, `strcat`, `sprintf` and `vsprintf` as
+  non-gating INFO indicators; an import alone does not establish that a function
+  is called or used unsafely.
 - The disassembler now decodes all 16 x86-64 integer conditional-move (`CMOVcc`)
   forms, including 16/32/64-bit operands and memory sources; regression tests
   compare the instruction bytes and operands against `objdump`.

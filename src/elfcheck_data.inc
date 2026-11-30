@@ -974,6 +974,7 @@ section .rodata
     tri_mi_gets:    db "imports gets() (banned, unbounded stdin read)", 0
     tri_mi_exec:    db "imports command/process execution (system/exec*)", 0
     tri_mi_net:     db "imports network functions (socket/connect/...)", 0
+    tri_mi_unbounded: db "imports potentially unsafe string/format functions (strcpy/strcat/sprintf/vsprintf)", 0
     tri_clean:      db "  Clean: no anomalies detected.", 10, 0
     tri_sum_pre:    db "  Summary: ", 0
     tri_sum_high:   db " high, ", 0
@@ -1000,6 +1001,10 @@ section .rodata
     ; ---- dangerous-import watchlist (scan_dangerous_imports) ----
     ; names matched against undefined (imported) .dynsym symbols
     imp_gets:       db "gets", 0
+    imp_strcpy:     db "strcpy", 0
+    imp_strcat:     db "strcat", 0
+    imp_sprintf:    db "sprintf", 0
+    imp_vsprintf:   db "vsprintf", 0
     imp_system:     db "system", 0
     imp_popen:      db "popen", 0
     imp_execl:      db "execl", 0
@@ -1020,6 +1025,10 @@ section .rodata
     align 8
     tri_imp_tbl:
         dq imp_gets,    CAP_GETS
+        dq imp_strcpy,  CAP_UNBOUNDED
+        dq imp_strcat,  CAP_UNBOUNDED
+        dq imp_sprintf, CAP_UNBOUNDED
+        dq imp_vsprintf, CAP_UNBOUNDED
         dq imp_system,  CAP_EXEC
         dq imp_popen,   CAP_EXEC
         dq imp_execl,   CAP_EXEC

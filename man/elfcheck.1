@@ -46,7 +46,11 @@ Limit disassembly to n instructions.
 .TP
 .B \-\-triage\fR, \fB\-t
 Single pass flagging anomalies by severity (HIGH/MED/LOW/INFO) with a
-summary line. Exits 2 when any HIGH or MEDIUM finding is present.
+summary line. It reports imports of banned gets() (MED), command-execution
+functions (LOW), network functions and potentially unsafe string/format
+functions such as strcpy, strcat, sprintf and vsprintf (INFO). These import
+findings are static indicators, not proof of a vulnerability. Exits 2 when any
+HIGH or MEDIUM finding is present.
 .TP
 .B \-\-help\fR, \fB\-h
 Print usage and exit 0.
