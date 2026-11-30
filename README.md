@@ -133,13 +133,19 @@ under `build/afl-qemu/` by default. Choose a fresh `AFL_OUTPUT_DIR` for each
 run; the script refuses to overwrite an existing output directory. See
 `.github/workflows/fuzz.yml` for the pinned AFL++ build and its dependencies.
 
-Install the binary and manpage (honours `PREFIX` and `DESTDIR`):
+Install the binary, manpage and Bash completion (honours `PREFIX` and `DESTDIR`):
 
 ```bash
-make install                # /usr/local/bin/elfcheck + man elfcheck
+make install                # /usr/local/bin/elfcheck + man elfcheck + completion
 make install PREFIX=~/.local
 make uninstall
 ```
+
+The completion file is installed under
+`share/bash-completion/completions/elfcheck`. It completes command-line options
+and filesystem paths (not function names, section names or numeric arguments).
+Bash loads it automatically when `bash-completion` is installed and enabled;
+neither the binary nor its packages require `bash-completion`.
 
 ### Install on openSUSE (recommended)
 
@@ -182,9 +188,10 @@ To install without importing the key, skip verification instead with
 `sudo zypper --no-gpg-checks install ./elfcheck-<version>-1.x86_64.rpm` (or
 `sudo rpm -i`, which does not verify signatures).
 
-Both packages hold the same freestanding static binary, so they carry no runtime
-dependencies. Build either locally with `make deb` (needs `dpkg-deb`) or
-`make rpm` (needs `rpmbuild`, from `rpm-build` on openSUSE or `rpm` on
+Both packages hold the same freestanding static binary and an optional Bash
+completion file, so they carry no runtime dependencies. The completion is used
+when `bash-completion` is installed and enabled. Build either locally with
+`make deb` (needs `dpkg-deb`) or `make rpm` (needs `rpmbuild`, from `rpm-build` on openSUSE or `rpm` on
 Debian/Ubuntu), and sign the RPM with `make rpm-sign GPG_NAME=<key>`; all read
 the version from a single source of truth in the NASM source. Without
 `rpmbuild`, `python3 packaging/check_spec.py` validates the spec (metadata,

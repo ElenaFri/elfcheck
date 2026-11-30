@@ -64,6 +64,7 @@ strip --strip-all %{buildroot}%{_bindir}/elfcheck
 %license LICENSE
 %doc README.md CHANGELOG.md
 %{_bindir}/elfcheck
+%{_datadir}/bash-completion/completions/elfcheck
 %{_mandir}/man1/elfcheck.1*
 
 %changelog

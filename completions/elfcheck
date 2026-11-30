@@ -1,0 +1,27 @@
+# Bash completion for elfcheck.
+
+_elfcheck()
+{
+    local cur prev opts
+    COMPREPLY=()
+    cur=${COMP_WORDS[COMP_CWORD]}
+    prev=${COMP_WORDS[COMP_CWORD-1]}
+
+    case "$prev" in
+        --function|--start-address|--count|--hex-dump|--string-dump|-x|-p)
+            return 0
+            ;;
+    esac
+
+    if [[ $cur == -* ]]; then
+        opts='--json --disasm -d --function --start-address --count --triage -t
+              --header --segments --sections --validate --security --dynamic
+              --hardening --notes --mapping --symbols --relocs --entropy
+              --hex-dump -x --string-dump -p --help -h --version -v --no-color'
+        mapfile -t COMPREPLY < <(compgen -W "$opts" -- "$cur")
+    else
+        mapfile -t COMPREPLY < <(compgen -f -- "$cur")
+    fi
+}
+
+complete -o filenames -F _elfcheck elfcheck

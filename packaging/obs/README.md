@@ -10,8 +10,9 @@ This directory holds everything OBS needs:
 
 - `elfcheck.spec` — a from-source spec (`BuildRequires: nasm binutils make`;
   `%build` runs `make`, `%install` runs `make install`, `%check` validates the
-  built binary). It is distinct from `../elfcheck.spec`, which packages a
-  **prebuilt** binary for GitHub release assets.
+  built binary). The package includes optional Bash completion without making
+  `bash-completion` a runtime dependency. It is distinct from `../elfcheck.spec`,
+  which packages a **prebuilt** binary for GitHub release assets.
 - `_service` — an OBS source service that checks out this git repository at a
   release tag, builds a versioned tarball, and rewrites `Version:` in the spec
   to match the tag (so the package version stays tied to the release tag, which

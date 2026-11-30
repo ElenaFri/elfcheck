@@ -45,9 +45,11 @@ install -D -m 0644 %{_sourcedir}/elfcheck.1 %{buildroot}%{_mandir}/man1/elfcheck
 # the (here absent) build subdir, and this spec must also build with Debian's
 # rpmbuild on the CI runner.
 install -D -m 0644 %{_sourcedir}/LICENSE %{buildroot}%{_datadir}/licenses/elfcheck/LICENSE
+install -D -m 0644 %{_sourcedir}/elfcheck-completion %{buildroot}%{_datadir}/bash-completion/completions/elfcheck
 
 %files
 %{_bindir}/elfcheck
+%{_datadir}/bash-completion/completions/elfcheck
 %{_mandir}/man1/elfcheck.1*
 %{_datadir}/licenses/elfcheck/LICENSE
 

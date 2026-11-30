@@ -5,6 +5,10 @@ release notes: the section matching the tag is published verbatim.
 
 ## [Unreleased]
 
+- Added optional Bash completion for elfcheck options and filesystem paths. The
+  completion is installed by `make install` and included in `.deb`, `.rpm` and
+  OBS packages; it adds no runtime dependency and is activated by the system's
+  `bash-completion` setup when present.
 - Triage now reports an absent `PT_GNU_STACK` declaration on `ET_EXEC`/`ET_DYN`
   files as non-gating INFO (stack executability is unknown, not assumed enabled).
   It does not report this for relocatable `ET_REL` object files.

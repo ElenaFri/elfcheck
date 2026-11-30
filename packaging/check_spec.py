@@ -85,9 +85,9 @@ real_requires = [r for r in requires if not r.startswith("rpmlib(")]
 if real_requires:
     errors.append(f"unexpected runtime Requires: {real_requires}")
 
-# Expected payload: just the binary and the manpage. fileList is the raw %files
-# section (one glob per line); globs resolve against the buildroot only at real
-# build time, so the manpage still shows its pre-compress `.1*` glob here.
+# fileList is the raw %files section (one glob per line); globs resolve against
+# the buildroot only at real build time, so the manpage still shows its
+# pre-compress `.1*` glob here.
 raw_files = pkg.fileList
 if isinstance(raw_files, bytes):
     raw_files = raw_files.decode()
@@ -102,7 +102,9 @@ print(f"  summary = {dec(summary)}")
 print(f"  requires(non-rpmlib) = {real_requires}")
 print(f"  files   = {files}")
 
-expected_files = ["/usr/bin/elfcheck", "/usr/share/licenses/elfcheck/LICENSE",
+expected_files = ["/usr/bin/elfcheck",
+                  "/usr/share/bash-completion/completions/elfcheck",
+                  "/usr/share/licenses/elfcheck/LICENSE",
                   "/usr/share/man/man1/elfcheck.1*"]
 if files != expected_files:
     errors.append(f"files={files} (expected {expected_files})")
