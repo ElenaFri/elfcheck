@@ -5,6 +5,9 @@ release notes: the section matching the tag is published verbatim.
 
 ## [Unreleased]
 
+- The disassembler now decodes all 16 x86-64 integer conditional-move (`CMOVcc`)
+  forms, including 16/32/64-bit operands and memory sources; regression tests
+  compare the instruction bytes and operands against `objdump`.
 - Added a weekly extended, field-aware parser mutation campaign in GitHub Actions;
   each run uses a distinct recorded seed, and failures preserve the exact input
   and reproduction details as downloadable workflow artifacts.

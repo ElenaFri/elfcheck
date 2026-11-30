@@ -2773,10 +2773,26 @@ decode_two_byte:
     ret
 .t1f:
     cmp al, 0x1f                     ; multi-byte nop r/m
-    jne .t80
+    jne .t40
     lea rsi, [mn_nop]
     mov [d_mnem], rsi
     mov byte [d_style], ST_RM
+    call parse_modrm
+    call read_disp
+    ret
+.t40:
+    ; --- cmovcc r, r/m (0F 40..4F) ---
+    cmp al, 0x40
+    jb .t80
+    cmp al, 0x4f
+    ja .t80
+    mov bl, al
+    and bl, 0x0f
+    movzx ebx, bl
+    lea rax, [cmov_tbl]
+    mov rsi, [rax + rbx*8]
+    mov [d_mnem], rsi
+    mov byte [d_style], ST_REG_RM
     call parse_modrm
     call read_disp
     ret

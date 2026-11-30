@@ -754,6 +754,32 @@ elfcheck_vex_memory:
     ret
 .end:
 
+global elfcheck_cmov_fixture:function (elfcheck_cmov_fixture.end - elfcheck_cmov_fixture)
+elfcheck_cmov_fixture:
+    cmovo eax, ebx
+    cmovno ecx, edx
+    cmovb esi, edi
+    cmovae r8d, r9d
+    cmove r10w, r11w
+    cmovne r12, r13
+    cmovbe r14, [r15 + 8]
+    cmova eax, [r8]
+    cmovs r9d, r10d
+    cmovns r11, r12
+    cmovp ax, bx
+    cmovnp cx, dx
+    cmovl esi, [rdi + 4]
+    cmovge r8w, [r9]
+    cmovle r10d, r11d
+    cmovg r12, r13
+    ret
+.end:
+
+global elfcheck_cmov_truncated:function (elfcheck_cmov_truncated.end - elfcheck_cmov_truncated)
+elfcheck_cmov_truncated:
+    db 0x0f, 0x45
+.end:
+
 global elfcheck_evex_unsupported:function (elfcheck_evex_unsupported.end - elfcheck_evex_unsupported)
 elfcheck_evex_unsupported:
     db 0x62, 0xf1, 0x7c, 0x48, 0x58, 0xc2
@@ -833,6 +859,48 @@ PY
         out="$("$RUN_BIN" --function elfcheck_vex_memory "$TMP/vex.o" 2>&1)"; code=$?
         check "VEX C4 decodes extended memory base and index" 0 "$code" "[r8+r9*4+0x10]" "$out"
         check "256-bit VEX marks 32-byte memory operands" 0 "$code" "ymmword [r8+r9*4+0x20]" "$out"
+
+        out="$("$RUN_BIN" --function elfcheck_cmov_fixture "$TMP/vex.o" 2>&1)"; code=$?
+        for mnemonic in cmovo cmovno cmovb cmovae cmove cmovne cmovbe cmova cmovs cmovns cmovp cmovnp cmovl cmovge cmovle cmovg; do
+            check "CMOVcc decodes $mnemonic" 0 "$code" "$mnemonic" "$out"
+        done
+        check "CMOVcc handles 16-bit operands" 0 "$code" "r10w, r11w" "$out"
+        check "CMOVcc handles extended registers" 0 "$code" "r12, r13" "$out"
+        check "CMOVcc prints memory operand width and addressing" 0 "$code" "r14, qword [r15+0x8]" "$out"
+        printf '%s\n' "$out" > "$TMP/elfcheck-cmov.out"
+        objdump -w -d -Mintel --disassemble=elfcheck_cmov_fixture "$TMP/vex.o" > "$TMP/objdump-cmov.out"
+        diff_out="$(python3 - "$TMP/elfcheck-cmov.out" "$TMP/objdump-cmov.out" <<'PY'
+import re
+import sys
+
+instruction = re.compile(r"^\s*(?:0x)?[0-9a-f]+:\s*((?:[0-9a-f]{2}\s+)+)\s*(.*?)\s*$", re.I)
+
+def parse(path):
+    result = []
+    for line in open(path, encoding="utf-8"):
+        match = instruction.match(line)
+        if not match:
+            continue
+        raw_bytes = " ".join(match.group(1).split()).lower()
+        assembly = re.sub(r"\s*,\s*", ",", match.group(2).strip().lower())
+        assembly = re.sub(r"\bptr\s+", "", assembly)
+        assembly = " ".join(assembly.split())
+        result.append((raw_bytes, assembly))
+    return result
+
+elfcheck, objdump = map(parse, sys.argv[1:])
+if not elfcheck or elfcheck != objdump:
+    print(f"elfcheck: {elfcheck}")
+    print(f"objdump:  {objdump}")
+    raise SystemExit(1)
+print("instruction sequences match")
+PY
+)"; diff_code=$?
+        check "CMOVcc bytes and operands match objdump" 0 "$diff_code" "instruction sequences match" "$diff_out"
+
+        out="$("$RUN_BIN" --function elfcheck_cmov_truncated "$TMP/vex.o" 2>&1)"; code=$?
+        check "truncated CMOVcc opcode falls back safely" 0 "$code" ".byte 0x0f" "$out"
+        check "truncated CMOVcc leaves the following byte available" 0 "$code" ".byte 0x45" "$out"
 
         out="$("$RUN_BIN" --function elfcheck_evex_unsupported "$TMP/vex.o" 2>&1)"; code=$?
         check "EVEX remains on byte fallback" 0 "$code" ".byte 0x62" "$out"

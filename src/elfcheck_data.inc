@@ -899,6 +899,25 @@ section .rodata
     set_tbl: dq set_0,set_1,set_2,set_3,set_4,set_5,set_6,set_7
              dq set_8,set_9,set_10,set_11,set_12,set_13,set_14,set_15
 
+    cmov_0:  db "cmovo",0
+    cmov_1:  db "cmovno",0
+    cmov_2:  db "cmovb",0
+    cmov_3:  db "cmovae",0
+    cmov_4:  db "cmove",0
+    cmov_5:  db "cmovne",0
+    cmov_6:  db "cmovbe",0
+    cmov_7:  db "cmova",0
+    cmov_8:  db "cmovs",0
+    cmov_9:  db "cmovns",0
+    cmov_10: db "cmovp",0
+    cmov_11: db "cmovnp",0
+    cmov_12: db "cmovl",0
+    cmov_13: db "cmovge",0
+    cmov_14: db "cmovle",0
+    cmov_15: db "cmovg",0
+    cmov_tbl: dq cmov_0,cmov_1,cmov_2,cmov_3,cmov_4,cmov_5,cmov_6,cmov_7
+              dq cmov_8,cmov_9,cmov_10,cmov_11,cmov_12,cmov_13,cmov_14,cmov_15
+
     opt_disasm:     db "--disasm", 0
     opt_disasm_s:   db "-d", 0
     opt_function:   db "--function", 0
