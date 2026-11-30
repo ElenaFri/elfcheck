@@ -750,6 +750,10 @@ section .rodata
     mn_shr:  db "shr",0
     mn_sar:  db "sar",0
     mn_cpuid:db "cpuid",0
+    mn_bsf:  db "bsf",0
+    mn_bsr:  db "bsr",0
+    mn_tzcnt: db "tzcnt",0
+    mn_lzcnt: db "lzcnt",0
     mn_endbr64: db "endbr64",0
     mn_ud2:  db "ud2",0
     mn_movups: db "movups",0

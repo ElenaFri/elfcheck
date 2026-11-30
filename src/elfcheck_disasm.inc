@@ -2857,11 +2857,49 @@ decode_two_byte:
     ret
 .tb7:
     cmp al, 0xb7                     ; movzx r, r/m16
-    jne .tbe
+    jne .tbc
     lea rsi, [mn_movzx]
     mov [d_mnem], rsi
     mov byte [d_style], ST_REG_RM_B
     mov byte [d_srcsz], 2
+    call parse_modrm
+    call read_disp
+    ret
+.tbc:
+    cmp al, 0xbc                     ; bsf/tzcnt r, r/m
+    jne .tbd
+    cmp byte [d_repne], 0
+    jne .tunknown
+    cmp byte [d_lock], 0
+    jne .tunknown
+    cmp byte [d_rep], 1              ; F3 selects TZCNT
+    jne .tbc_bsf
+    lea rsi, [mn_tzcnt]
+    jmp .tbc_set
+.tbc_bsf:
+    lea rsi, [mn_bsf]
+.tbc_set:
+    mov [d_mnem], rsi
+    mov byte [d_style], ST_REG_RM
+    call parse_modrm
+    call read_disp
+    ret
+.tbd:
+    cmp al, 0xbd                     ; bsr/lzcnt r, r/m
+    jne .tbe
+    cmp byte [d_repne], 0
+    jne .tunknown
+    cmp byte [d_lock], 0
+    jne .tunknown
+    cmp byte [d_rep], 1              ; F3 selects LZCNT
+    jne .tbd_bsr
+    lea rsi, [mn_lzcnt]
+    jmp .tbd_set
+.tbd_bsr:
+    lea rsi, [mn_bsr]
+.tbd_set:
+    mov [d_mnem], rsi
+    mov byte [d_style], ST_REG_RM
     call parse_modrm
     call read_disp
     ret

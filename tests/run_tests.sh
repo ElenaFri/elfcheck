@@ -53,6 +53,38 @@ check_absent() {
     fi
 }
 
+compare_disassembly_to_objdump() {
+    local symbol="$1" elfcheck_output="$2" binary="$3"
+    local objdump_output="$TMP/objdump-$symbol.out"
+    objdump -w -d -Mintel --disassemble="$symbol" "$binary" > "$objdump_output"
+    python3 - "$elfcheck_output" "$objdump_output" <<'PY'
+import re
+import sys
+
+instruction = re.compile(r"^\s*(?:0x)?[0-9a-f]+:\s*((?:[0-9a-f]{2}\s+)+)\s*(.*?)\s*$", re.I)
+
+def parse(path):
+    result = []
+    for line in open(path, encoding="utf-8"):
+        match = instruction.match(line)
+        if not match:
+            continue
+        raw_bytes = " ".join(match.group(1).split()).lower()
+        assembly = re.sub(r"\s*,\s*", ",", match.group(2).strip().lower())
+        assembly = re.sub(r"\bptr\s+", "", assembly)
+        assembly = " ".join(assembly.split())
+        result.append((raw_bytes, assembly))
+    return result
+
+elfcheck, objdump = map(parse, sys.argv[1:])
+if not elfcheck or elfcheck != objdump:
+    print(f"elfcheck: {elfcheck}")
+    print(f"objdump:  {objdump}")
+    raise SystemExit(1)
+print("instruction sequences match")
+PY
+}
+
 # write_le <file> <offset> <value> <nbytes>
 # Overwrite nbytes at offset with value, little-endian, in place.
 write_le() {
@@ -688,7 +720,7 @@ check "-d alias works"                    0 "$code" "$TEXT_DISASSEMBLY_HEADING" 
 out="$("$RUN_BIN" "$BIN" -d 2>&1)"; code=$?
 check "-d accepted after path"            0 "$code" "$TEXT_DISASSEMBLY_HEADING" "$out"
 
-# VEX/AVX disassembly: compare supported instructions and bytes against objdump.
+# Disassembler coverage: compare selected instruction bytes and operands against objdump.
 if command -v nasm >/dev/null 2>&1 && command -v objdump >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
     cat > "$TMP/vex.asm" <<'EOF'
 BITS 64
@@ -775,6 +807,17 @@ elfcheck_cmov_fixture:
     ret
 .end:
 
+global elfcheck_bitscan_fixture:function (elfcheck_bitscan_fixture.end - elfcheck_bitscan_fixture)
+elfcheck_bitscan_fixture:
+    bsf eax, ecx
+    bsr r8, r9
+    bsf r10w, [r11]
+    bsr r12d, [r13 + 4]
+    tzcnt r14d, r15d
+    lzcnt r8w, [r9]
+    ret
+.end:
+
 global elfcheck_cmov_truncated:function (elfcheck_cmov_truncated.end - elfcheck_cmov_truncated)
 elfcheck_cmov_truncated:
     db 0x0f, 0x45
@@ -826,34 +869,7 @@ EOF
         check "VEX decodes vzeroupper" 0 "$code" "vzeroupper" "$out"
 
         printf '%s\n' "$out" > "$TMP/elfcheck-vex.out"
-        objdump -w -d -Mintel --disassemble=elfcheck_vex_fixture "$TMP/vex.o" > "$TMP/objdump-vex.out"
-        diff_out="$(python3 - "$TMP/elfcheck-vex.out" "$TMP/objdump-vex.out" <<'PY'
-import re
-import sys
-
-instruction = re.compile(r"^\s*(?:0x)?[0-9a-f]+:\s*((?:[0-9a-f]{2}\s+)+)\s*(.*?)\s*$", re.I)
-
-def parse(path):
-    result = []
-    for line in open(path, encoding="utf-8"):
-        match = instruction.match(line)
-        if not match:
-            continue
-        raw_bytes = " ".join(match.group(1).split()).lower()
-        assembly = re.sub(r"\s*,\s*", ",", match.group(2).strip().lower())
-        assembly = re.sub(r"\bptr\s+", "", assembly)
-        assembly = " ".join(assembly.split())
-        result.append((raw_bytes, assembly))
-    return result
-
-elfcheck, objdump = map(parse, sys.argv[1:])
-if not elfcheck or elfcheck != objdump:
-    print(f"elfcheck: {elfcheck}")
-    print(f"objdump:  {objdump}")
-    raise SystemExit(1)
-print("instruction sequences match")
-PY
-)"; diff_code=$?
+        diff_out="$(compare_disassembly_to_objdump elfcheck_vex_fixture "$TMP/elfcheck-vex.out" "$TMP/vex.o")"; diff_code=$?
         check "VEX instruction bytes and operands match objdump" 0 "$diff_code" "instruction sequences match" "$diff_out"
 
         out="$("$RUN_BIN" --function elfcheck_vex_memory "$TMP/vex.o" 2>&1)"; code=$?
@@ -868,35 +884,19 @@ PY
         check "CMOVcc handles extended registers" 0 "$code" "r12, r13" "$out"
         check "CMOVcc prints memory operand width and addressing" 0 "$code" "r14, qword [r15+0x8]" "$out"
         printf '%s\n' "$out" > "$TMP/elfcheck-cmov.out"
-        objdump -w -d -Mintel --disassemble=elfcheck_cmov_fixture "$TMP/vex.o" > "$TMP/objdump-cmov.out"
-        diff_out="$(python3 - "$TMP/elfcheck-cmov.out" "$TMP/objdump-cmov.out" <<'PY'
-import re
-import sys
-
-instruction = re.compile(r"^\s*(?:0x)?[0-9a-f]+:\s*((?:[0-9a-f]{2}\s+)+)\s*(.*?)\s*$", re.I)
-
-def parse(path):
-    result = []
-    for line in open(path, encoding="utf-8"):
-        match = instruction.match(line)
-        if not match:
-            continue
-        raw_bytes = " ".join(match.group(1).split()).lower()
-        assembly = re.sub(r"\s*,\s*", ",", match.group(2).strip().lower())
-        assembly = re.sub(r"\bptr\s+", "", assembly)
-        assembly = " ".join(assembly.split())
-        result.append((raw_bytes, assembly))
-    return result
-
-elfcheck, objdump = map(parse, sys.argv[1:])
-if not elfcheck or elfcheck != objdump:
-    print(f"elfcheck: {elfcheck}")
-    print(f"objdump:  {objdump}")
-    raise SystemExit(1)
-print("instruction sequences match")
-PY
-)"; diff_code=$?
+        diff_out="$(compare_disassembly_to_objdump elfcheck_cmov_fixture "$TMP/elfcheck-cmov.out" "$TMP/vex.o")"; diff_code=$?
         check "CMOVcc bytes and operands match objdump" 0 "$diff_code" "instruction sequences match" "$diff_out"
+
+        out="$("$RUN_BIN" --function elfcheck_bitscan_fixture "$TMP/vex.o" 2>&1)"; code=$?
+        check "BSF decodes register operands" 0 "$code" "eax, ecx" "$out"
+        check "BSR decodes 64-bit extended registers" 0 "$code" "r8, r9" "$out"
+        check "BSF decodes a 16-bit memory source" 0 "$code" "r10w, word [r11]" "$out"
+        check "BSR decodes a 32-bit memory source" 0 "$code" "r12d, dword [r13+0x4]" "$out"
+        check "F3-prefixed BSF decodes as TZCNT" 0 "$code" "r14d, r15d" "$out"
+        check "F3-prefixed BSR decodes as LZCNT" 0 "$code" "r8w, word [r9]" "$out"
+        printf '%s\n' "$out" > "$TMP/elfcheck-bitscan.out"
+        diff_out="$(compare_disassembly_to_objdump elfcheck_bitscan_fixture "$TMP/elfcheck-bitscan.out" "$TMP/vex.o")"; diff_code=$?
+        check "BSF/BSR bytes and operands match objdump" 0 "$diff_code" "instruction sequences match" "$diff_out"
 
         out="$("$RUN_BIN" --function elfcheck_cmov_truncated "$TMP/vex.o" 2>&1)"; code=$?
         check "truncated CMOVcc opcode falls back safely" 0 "$code" ".byte 0x0f" "$out"

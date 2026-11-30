@@ -63,6 +63,7 @@ threshold:
 - [x] Disassemble machine code sections or selected functions
 - [x] Display assembly instructions with addresses and opcodes
 - [x] Decode all 16 x86-64 conditional-move (`CMOVcc`) forms
+- [x] Decode x86-64 bit scans (`BSF`/`BSR` and F3-prefixed `TZCNT`/`LZCNT`)
 - [x] Decode selected 128- and 256-bit AVX/VEX arithmetic, packed integer operations and moves
 - [x] Detect potentially suspicious ELF properties
 - [x] Check segment permissions and executable stack settings
@@ -227,16 +228,16 @@ reported as `null`.
 
 Disassemble the executable `.text` section (Intel syntax, with addresses and raw
 opcodes). The decoder covers common x86-64 integer instructions, including all
-16 conditional-move (`CMOVcc`) forms, selected SSE operations, and a subset of
-128- and 256-bit AVX/VEX instructions: packed/scalar floating-point
-arithmetic, selected packed integer operations (`vpand`, `vpor`, `vpxor`, `vpadd*`,
-`vpsub*`), packed moves (`vmovups`, `vmovupd`, `vmovaps`, `vmovapd`), and
-`vzeroupper`. Scalar VEX moves, EVEX and unsupported forms fall back to `.byte`
-one byte at a time, so instruction boundaries can be lost. For linked
-executables, direct branch targets are annotated when they exactly match a
-function symbol;
-for relocatable `.o` files, PC-relative branch and RIP-relative data relocations
-show their symbol and type.
+16 conditional-move (`CMOVcc`) forms and the bit-scan instructions `BSF`/`BSR`
+and their F3-prefixed `TZCNT`/`LZCNT` forms; selected SSE operations and a
+subset of 128- and 256-bit AVX/VEX instructions:
+packed/scalar floating-point arithmetic, selected packed integer operations
+(`vpand`, `vpor`, `vpxor`, `vpadd*`, `vpsub*`), packed moves (`vmovups`,
+`vmovupd`, `vmovaps`, `vmovapd`), and `vzeroupper`. Scalar VEX moves, EVEX and
+unsupported forms fall back to `.byte` one byte at a time, so instruction
+boundaries can be lost. For linked executables, direct branch targets that
+exactly match a function symbol are annotated; for relocatable `.o` files,
+PC-relative branch and RIP-relative data relocations show their symbol and type.
 
 ```bash
 ./elfcheck --disasm <file>   # or: ./elfcheck -d <file>
@@ -370,10 +371,10 @@ scope, not oversights.
 Limitations to keep in mind:
 
 - The disassembler covers common x86-64 integer instructions (including all
-  `CMOVcc` forms) plus selected SSE/AVX forms; unsupported encodings fall back to
-  `.byte` and may lose instruction boundaries. It is not a general-purpose
-  disassembler; reach for `objdump` or a Capstone-based tool when you need full
-  coverage.
+  `CMOVcc` forms and bit scans `BSF`/`BSR`/`TZCNT`/`LZCNT`) plus selected
+  SSE/AVX forms; unsupported encodings fall back to `.byte` and may lose
+  instruction boundaries. It is not a general-purpose disassembler; use
+  `objdump` or a Capstone-based tool when you need full coverage.
 - Hardening and triage findings are advisory and static: they judge what the
   binary *declares*, not what a CPU or loader enforces at runtime, and a clean
   verdict does not prove the code is bug-free. elfcheck is not a source auditor
@@ -397,5 +398,6 @@ Roadmap / ideas for later:
 - [x] Resolve ELF header extended numbering (`PN_XNUM`, extended `e_shnum` and
   `SHN_XINDEX` in `e_shstrndx`), with malformed-count regression tests.
 - [x] Decode all 16 integer conditional-move (`CMOVcc`) forms.
+- [x] Decode `BSF`/`BSR` and their F3-prefixed `TZCNT`/`LZCNT` encodings.
 - [ ] Wider instruction coverage in the disassembler
 - [ ] Richer triage heuristics (more dangerous-import and anomaly patterns)

@@ -27,8 +27,10 @@ header zero. Invalid extended-numbering values are represented as JSON null.
 .B \-\-disasm\fR, \fB\-d
 Disassemble the executable .text section (Intel syntax, with addresses and
 raw opcodes). The decoder covers common x86-64 integer instructions, including
-all 16 conditional-move (CMOVcc) forms, plus selected SSE and AVX/VEX forms;
-unsupported encodings fall back to .byte and may lose instruction boundaries.
+all 16 conditional-move (CMOVcc) forms, the BSF/BSR bit scans, and their
+F3-prefixed TZCNT/LZCNT encodings, plus selected SSE and AVX/VEX forms;
+unsupported encodings fall back to .byte
+and may lose instruction boundaries.
 Direct branch targets are annotated with the matching function symbol; in
 relocatable .o files, PC-relative relocations are resolved.
 .TP
