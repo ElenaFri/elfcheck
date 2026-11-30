@@ -5,6 +5,9 @@ release notes: the section matching the tag is published verbatim.
 
 ## [Unreleased]
 
+- Triage now reports an absent `PT_GNU_STACK` declaration on `ET_EXEC`/`ET_DYN`
+  files as non-gating INFO (stack executability is unknown, not assumed enabled).
+  It does not report this for relocatable `ET_REL` object files.
 - Triage now reports imports of `mktemp`, `tmpnam` and `tempnam` as non-gating
   INFO indicators for insecure temporary-name generation; `mkstemp` is not
   flagged.

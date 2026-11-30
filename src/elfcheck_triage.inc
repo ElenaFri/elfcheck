@@ -322,8 +322,19 @@ run_triage:
     FINDING SEV_INFO, tri_mi_unbounded
 .t_imp_tmpname:
     test byte [tri_cap_seen], CAP_TMPNAME
-    jz .t_summary
+    jz .t_stack_unknown
     FINDING SEV_INFO, tri_mi_tmpname
+.t_stack_unknown:
+    ; PT_GNU_STACK matters for loaded executables/shared objects, not ET_REL.
+    movzx eax, word [ehdr + E_TYPE]
+    cmp eax, ET_EXEC
+    je .t_stack_check
+    cmp eax, ET_DYN
+    jne .t_summary
+.t_stack_check:
+    cmp byte [sec_stack], 0
+    jne .t_summary
+    FINDING SEV_INFO, tri_m_stack_unknown
 
     ; ---------------------------------------------------------------- summary
 .t_summary:

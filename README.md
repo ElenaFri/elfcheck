@@ -319,7 +319,9 @@ summary line:
 `HIGH`/`MED` cover dangerous or weird traits (structural corruption, `W^X`
 segments/sections, an executable stack, text relocations, an out-of-bounds entry
 point); `LOW`/`INFO` cover hardening policy (no RELRO/PIE/canary/CET,
-`RPATH`/`RUNPATH`, a stripped symbol/section table). Triage also flags
+`RPATH`/`RUNPATH`, a stripped symbol/section table). For `ET_EXEC`/`ET_DYN`, a
+missing `PT_GNU_STACK` declaration is reported as INFO because stack policy is
+unspecified, not presumed executable. Triage also flags
 dangerous or capability-revealing imports from the dynamic symbol table: the
 banned `gets()` (MED, gates CI), command execution (`system`, `popen`, `exec*` —
 LOW), networking (`socket`, `connect`, … — INFO), and potentially unsafe string
@@ -327,8 +329,8 @@ and format imports (`strcpy`, `strcat`, `sprintf`, `vsprintf` — INFO, non-gati
 plus insecure temporary-name APIs (`mktemp`, `tmpnam`, `tempnam` — INFO; prefer
 `mkstemp`). An imported function is only a static indicator, not proof that it
 is called or used unsafely. The process exits 2 when any HIGH or MEDIUM finding
-is present and 0 otherwise, so `elfcheck -t file` gates a build or deploy pipeline
-without parsing text.
+is present and 0 otherwise, so `elfcheck -t file` gates a build or deploy
+pipeline without parsing text.
 
 Add `--json` to get the same verdict as a machine-readable object
 (`triage.findings[]`, `triage.summary`, `triage.gate_failed`) for scripting,
@@ -403,5 +405,7 @@ Roadmap / ideas for later:
   `SHN_XINDEX` in `e_shstrndx`), with malformed-count regression tests.
 - [x] Decode all 16 integer conditional-move (`CMOVcc`) forms.
 - [x] Decode `BSF`/`BSR` and their F3-prefixed `TZCNT`/`LZCNT` encodings.
+- [x] Report a missing `PT_GNU_STACK` declaration as non-gating INFO only for
+  `ET_EXEC`/`ET_DYN` files.
 - [ ] Wider instruction coverage in the disassembler
 - [ ] Richer triage heuristics (more dangerous-import and anomaly patterns)

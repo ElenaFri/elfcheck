@@ -959,6 +959,7 @@ section .rodata
     tri_m_struct:   db "structural inconsistencies in ELF layout", 0
     tri_m_wxseg:    db "writable and executable PT_LOAD segment (W^X)", 0
     tri_m_xstack:   db "executable stack (PT_GNU_STACK is RWX)", 0
+    tri_m_stack_unknown: db "no PT_GNU_STACK declaration (stack executability unspecified)", 0
     tri_m_textrel:  db "text relocations (code patched at load time)", 0
     tri_m_wxsect:   db "writable and executable section", 0
     tri_m_entry:    db "entry point not inside any executable segment", 0

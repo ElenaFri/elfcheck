@@ -50,8 +50,10 @@ summary line. It reports imports of banned gets() (MED), command-execution
 functions (LOW), network functions and potentially unsafe string/format
 functions such as strcpy, strcat, sprintf and vsprintf, plus insecure
 temporary-name APIs such as mktemp, tmpnam and tempnam (INFO; prefer mkstemp).
-These imports are static indicators, not proof of a vulnerability. Exits 2
-when any HIGH or MEDIUM finding is present.
+These imports are static indicators, not proof of a vulnerability. For
+ET_EXEC/ET_DYN files, an absent PT_GNU_STACK is also reported as INFO: stack
+executability is unspecified, not presumed enabled. Exits 2 when any HIGH or
+MEDIUM finding is present.
 .TP
 .B \-\-help\fR, \fB\-h
 Print usage and exit 0.

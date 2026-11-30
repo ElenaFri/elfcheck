@@ -1168,13 +1168,38 @@ PY
     check "W+X section detected"           0 "$code" "is writable and executable" "$out"
 fi
 
-# Executable stack detection (needs gcc)
+# Executable-stack states (needs gcc; removing the GNU_STACK type uses Python).
 if command -v gcc >/dev/null 2>&1; then
     printf 'int main(void){return 0;}\n' > "$TMP/es.c"
     if gcc -z execstack -o "$TMP/es.elf" "$TMP/es.c" 2>/dev/null; then
         out="$("$RUN_BIN" "$TMP/es.elf" 2>&1)"; code=$?
         check "executable stack detected"  0 "$code" "executable stack" "$out"
     fi
+fi
+if command -v python3 >/dev/null 2>&1; then
+    python3 - "$BIN" "$TMP/no-gnustack.elf" <<'PY'
+import struct
+import sys
+
+src, dst = sys.argv[1:]
+data = bytearray(open(src, "rb").read())
+phoff = struct.unpack_from("<Q", data, 32)[0]
+phentsize = struct.unpack_from("<H", data, 54)[0]
+phnum = struct.unpack_from("<H", data, 56)[0]
+found = False
+for index in range(phnum):
+    entry = phoff + index * phentsize
+    if struct.unpack_from("<I", data, entry)[0] == 0x6474e551:
+        struct.pack_into("<I", data, entry, 0)  # PT_NULL
+        found = True
+        break
+if not found:
+    raise SystemExit("test binary has no PT_GNU_STACK to remove")
+with open(dst, "wb") as output:
+    output.write(data)
+PY
+    code=$?
+    check "fixture removes PT_GNU_STACK" 0 "$code" "" ""
 fi
 
 # 12. Dynamic linking analysis (needed libraries + imported symbols)
@@ -1430,6 +1455,7 @@ check_absent "triage: clean self has no HIGH" 0 "$code" "$TRIAGE_HIGH_TAG" "$out
 
 out="$("$RUN_BIN" -t "$BIN" 2>&1)"; code=$?
 check "-t alias shows Triage heading"      0 "$code" "Triage:"   "$out"
+check_absent "declared non-executable stack is not reported unknown" 0 "$code" "stack executability unspecified" "$out"
 
 # structural problems -> HIGH finding, exit 2 (CI gate trips)
 out="$("$RUN_BIN" --triage "$TMP/truncated.elf" 2>&1)"; code=$?
@@ -1465,6 +1491,15 @@ fi
 if [[ -r "$TMP/es.elf" ]]; then
     out="$("$RUN_BIN" --triage "$TMP/es.elf" 2>&1)"; code=$?
     check "triage flags executable stack HIGH" 2 "$code" "executable stack" "$out"
+fi
+if [[ -r "$TMP/no-gnustack.elf" ]]; then
+    out="$("$RUN_BIN" --triage "$TMP/no-gnustack.elf" 2>&1)"; code=$?
+    check "triage reports unknown stack policy as INFO" 0 "$code" "stack executability unspecified" "$out"
+    check_absent "unknown stack policy does not gate CI" 0 "$code" "[MED]" "$out"
+fi
+if [[ -r "$TMP/relocs.o" ]]; then
+    out="$("$RUN_BIN" --triage "$TMP/relocs.o" 2>&1)"; code=$?
+    check_absent "ET_REL is not flagged for missing PT_GNU_STACK" 0 "$code" "stack executability unspecified" "$out"
 fi
 if [[ -r "$TMP/nopie.elf" ]]; then
     out="$("$RUN_BIN" --triage "$TMP/nopie.elf" 2>&1)"; code=$?
@@ -1585,6 +1620,18 @@ if command -v python3 >/dev/null 2>&1; then
         check "triage JSON flags execstack, exit 2" 2 "$code" "" ""
         printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin)["triage"]; assert d["gate_failed"] is True and d["summary"]["high"]>=1; assert any(f["severity"]=="HIGH" and "executable stack" in f["message"] for f in d["findings"])'
         check "triage JSON reports the HIGH finding" 0 "$?" "" ""
+    fi
+    if [[ -r "$TMP/no-gnustack.elf" ]]; then
+        out="$("$RUN_BIN" -t --json "$TMP/no-gnustack.elf" 2>&1)"; code=$?
+        check "missing PT_GNU_STACK JSON finding does not gate" 0 "$code" "" ""
+        printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin)["triage"]; s=d["summary"]; assert d["gate_failed"] is False and s["high"]==0 and s["medium"]==0; assert any(f["severity"]=="INFO" and "stack executability unspecified" in f["message"] for f in d["findings"])'
+        check "JSON reports missing PT_GNU_STACK as INFO" 0 "$?" "" ""
+    fi
+    if [[ -r "$TMP/relocs.o" ]]; then
+        out="$("$RUN_BIN" -t --json "$TMP/relocs.o" 2>&1)"; code=$?
+        check "ET_REL stack-policy JSON verdict does not gate" 0 "$code" "" ""
+        printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin)["triage"]; assert d["gate_failed"] is False; assert not any("stack executability unspecified" in f["message"] for f in d["findings"])'
+        check "JSON does not report absent PT_GNU_STACK on ET_REL" 0 "$?" "" ""
     fi
     if [[ -r "$TMP/gets.elf" ]]; then
         out="$("$RUN_BIN" -t --json "$TMP/gets.elf" 2>&1)"; code=$?
