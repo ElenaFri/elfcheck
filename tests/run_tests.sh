@@ -1517,6 +1517,47 @@ EOF
         check_absent "unsafe string/format imports do not gate CI" 0 "$code" "[MED]" "$out"
     fi
 
+    cat > "$TMP/tempname-imports.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+
+char template[] = "/tmp/elfcheckXXXXXX";
+int main(void)
+{
+    char *a = tmpnam(NULL);
+    char *b = tempnam("/tmp", "elfcheck");
+    char *c = mktemp(template);
+    return !(a && b && c);
+}
+EOF
+    if gcc -O0 -fno-builtin -o "$TMP/tempname-imports.elf" "$TMP/tempname-imports.c" 2>/dev/null; then
+        dyn="$("$RUN_BIN" --dynamic "$TMP/tempname-imports.elf" 2>&1)"; code=$?
+        for import in mktemp tmpnam tempnam; do
+            check "fixture retains $import as a dynamic import" 0 "$code" "$import" "$dyn"
+        done
+        out="$("$RUN_BIN" --triage "$TMP/tempname-imports.elf" 2>&1)"; code=$?
+        check "triage reports insecure temp-name imports as INFO" 0 "$code" "[INFO]" "$out"
+        check "triage identifies the insecure temp-name APIs" 0 "$code" "insecure temporary-file name functions" "$out"
+        check_absent "insecure temp-name imports do not gate CI" 0 "$code" "[MED]" "$out"
+    fi
+
+    cat > "$TMP/mkstemp-only.c" <<'EOF'
+#include <stdlib.h>
+
+char template[] = "/tmp/elfcheck-safe-XXXXXX";
+int main(void)
+{
+    return mkstemp(template) < 0;
+}
+EOF
+    if gcc -O0 -fno-builtin -o "$TMP/mkstemp-only.elf" "$TMP/mkstemp-only.c" 2>/dev/null; then
+        dyn="$("$RUN_BIN" --dynamic "$TMP/mkstemp-only.elf" 2>&1)"; code=$?
+        check "safe-control fixture imports mkstemp" 0 "$code" "mkstemp" "$dyn"
+        out="$("$RUN_BIN" --triage "$TMP/mkstemp-only.elf" 2>&1)"; code=$?
+        check_absent "mkstemp alone is not flagged as insecure" 0 "$code" "insecure temporary-file name functions" "$out"
+    fi
+
     # gets() is banned -> MED finding, CI gate trips (links with a warning)
     printf 'extern char *gets(char*);\nchar b[16];\nint main(void){gets(b);return 0;}\n' > "$TMP/gets.c"
     if gcc -O0 -fno-stack-protector -o "$TMP/gets.elf" "$TMP/gets.c" 2>/dev/null; then
@@ -1556,6 +1597,18 @@ if command -v python3 >/dev/null 2>&1; then
         check "unsafe string/format INFO finding does not gate JSON" 0 "$code" "" ""
         printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin)["triage"]; s=d["summary"]; assert d["gate_failed"] is False and s["high"]==0 and s["medium"]==0; assert any(f["severity"]=="INFO" and "potentially unsafe string/format" in f["message"] for f in d["findings"])'
         check "JSON identifies unbounded string/format imports as INFO" 0 "$?" "" ""
+    fi
+    if [[ -r "$TMP/tempname-imports.elf" ]]; then
+        out="$("$RUN_BIN" -t --json "$TMP/tempname-imports.elf" 2>&1)"; code=$?
+        check "insecure temp-name INFO finding does not gate JSON" 0 "$code" "" ""
+        printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin)["triage"]; s=d["summary"]; assert d["gate_failed"] is False and s["high"]==0 and s["medium"]==0; assert any(f["severity"]=="INFO" and "insecure temporary-file name functions" in f["message"] for f in d["findings"])'
+        check "JSON identifies insecure temp-name imports as INFO" 0 "$?" "" ""
+    fi
+    if [[ -r "$TMP/mkstemp-only.elf" ]]; then
+        out="$("$RUN_BIN" -t --json "$TMP/mkstemp-only.elf" 2>&1)"; code=$?
+        check "mkstemp-only JSON verdict does not gate" 0 "$code" "" ""
+        printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin)["triage"]; assert d["gate_failed"] is False; assert not any("insecure temporary-file name functions" in f["message"] for f in d["findings"])'
+        check "JSON does not misclassify mkstemp as insecure" 0 "$?" "" ""
     fi
 fi
 

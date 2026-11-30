@@ -5,6 +5,9 @@ release notes: the section matching the tag is published verbatim.
 
 ## [Unreleased]
 
+- Triage now reports imports of `mktemp`, `tmpnam` and `tempnam` as non-gating
+  INFO indicators for insecure temporary-name generation; `mkstemp` is not
+  flagged.
 - Triage now reports imports of `strcpy`, `strcat`, `sprintf` and `vsprintf` as
   non-gating INFO indicators; an import alone does not establish that a function
   is called or used unsafely.

@@ -975,6 +975,7 @@ section .rodata
     tri_mi_exec:    db "imports command/process execution (system/exec*)", 0
     tri_mi_net:     db "imports network functions (socket/connect/...)", 0
     tri_mi_unbounded: db "imports potentially unsafe string/format functions (strcpy/strcat/sprintf/vsprintf)", 0
+    tri_mi_tmpname: db "imports insecure temporary-file name functions (mktemp/tmpnam/tempnam)", 0
     tri_clean:      db "  Clean: no anomalies detected.", 10, 0
     tri_sum_pre:    db "  Summary: ", 0
     tri_sum_high:   db " high, ", 0
@@ -1005,6 +1006,9 @@ section .rodata
     imp_strcat:     db "strcat", 0
     imp_sprintf:    db "sprintf", 0
     imp_vsprintf:   db "vsprintf", 0
+    imp_mktemp:     db "mktemp", 0
+    imp_tmpnam:     db "tmpnam", 0
+    imp_tempnam:    db "tempnam", 0
     imp_system:     db "system", 0
     imp_popen:      db "popen", 0
     imp_execl:      db "execl", 0
@@ -1029,6 +1033,9 @@ section .rodata
         dq imp_strcat,  CAP_UNBOUNDED
         dq imp_sprintf, CAP_UNBOUNDED
         dq imp_vsprintf, CAP_UNBOUNDED
+        dq imp_mktemp, CAP_TMPNAME
+        dq imp_tmpnam, CAP_TMPNAME
+        dq imp_tempnam, CAP_TMPNAME
         dq imp_system,  CAP_EXEC
         dq imp_popen,   CAP_EXEC
         dq imp_execl,   CAP_EXEC

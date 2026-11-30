@@ -323,11 +323,12 @@ point); `LOW`/`INFO` cover hardening policy (no RELRO/PIE/canary/CET,
 dangerous or capability-revealing imports from the dynamic symbol table: the
 banned `gets()` (MED, gates CI), command execution (`system`, `popen`, `exec*` —
 LOW), networking (`socket`, `connect`, … — INFO), and potentially unsafe string
-and format imports (`strcpy`, `strcat`, `sprintf`, `vsprintf` — INFO, non-gating).
-An imported function is only a static indicator, not proof that the code calls it
-or uses it unsafely. The process exits 2 when any HIGH or MEDIUM finding is
-present and 0 otherwise, so `elfcheck -t file`
-gates a build or deploy pipeline without parsing text.
+and format imports (`strcpy`, `strcat`, `sprintf`, `vsprintf` — INFO, non-gating),
+plus insecure temporary-name APIs (`mktemp`, `tmpnam`, `tempnam` — INFO; prefer
+`mkstemp`). An imported function is only a static indicator, not proof that it
+is called or used unsafely. The process exits 2 when any HIGH or MEDIUM finding
+is present and 0 otherwise, so `elfcheck -t file` gates a build or deploy pipeline
+without parsing text.
 
 Add `--json` to get the same verdict as a machine-readable object
 (`triage.findings[]`, `triage.summary`, `triage.gate_failed`) for scripting,
