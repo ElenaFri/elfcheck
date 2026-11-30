@@ -13,7 +13,7 @@
 #   rpmbuild -bb --target x86_64 \
 #       --define "_topdir    <build tree>" \
 #       --define "_sourcedir <dir with elfcheck + elfcheck.1>" \
-#       --define "version 1.1.0" --define "release 1" \
+#       --define "version 1.3.0" --define "release 1" \
 #       packaging/elfcheck.spec
 
 # No separate debuginfo subpackage: the shipped binary is self-contained and the
@@ -54,6 +54,9 @@ install -D -m 0644 %{_sourcedir}/elfcheck-completion %{buildroot}%{_datadir}/bas
 %{_datadir}/licenses/elfcheck/LICENSE
 
 %changelog
+* Mon Nov 30 2026 Elena FRISON <ElenaFri@users.noreply.github.com> - 1.3.0-1
+- elfcheck 1.3.0: Bash completion, extended ELF numbering, expanded triage
+  indicators, and improved x86-64 disassembly.
 * Sun Nov 15 2026 Elena FRISON <ElenaFri@users.noreply.github.com> - 1.2.1-1
 - Explicit non-executable PT_GNU_STACK (ld -z noexecstack).
 * Sun Nov 15 2026 Elena FRISON <ElenaFri@users.noreply.github.com> - 1.2.0-1

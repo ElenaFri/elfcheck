@@ -5,6 +5,8 @@ release notes: the section matching the tag is published verbatim.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-30
+
 - Added optional Bash completion for elfcheck options and filesystem paths. The
   completion is installed by `make install` and included in `.deb`, `.rpm` and
   OBS packages; it adds no runtime dependency and is activated by the system's

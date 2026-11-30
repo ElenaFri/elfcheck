@@ -48,11 +48,11 @@ This directory holds everything OBS needs:
 
 ## Each release
 
-Bump `<revision>` in `_service` to the new tag (e.g. `v1.2.0`) and commit:
+Bump `<revision>` in `_service` to the new tag (e.g. `v1.3.0`) and commit:
 
 ```bash
 osc service runall          # fetch the tarball + sync Version locally (optional)
-osc commit -m "elfcheck 1.2.0"
+osc commit -m "elfcheck 1.3.0"
 ```
 
 OBS rebuilds from source and re-signs the repository automatically. (OBS manages
