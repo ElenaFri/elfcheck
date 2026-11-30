@@ -3,8 +3,8 @@
 
 elfcheck colors each severity tag by a pure function of severity (HIGH=red,
 MED=yellow, LOW=cyan, INFO=grey) and the entropy packer flag [high] in the same
-red, so these SVGs faithfully reproduce real `elfcheck --triage` / `--entropy`
-output from the plain text alone -- no screenshot needed. Deliberately
+red, so these SVGs faithfully reproduce recorded `elfcheck --triage`,
+`--entropy` and `--disasm` output from plain text -- no screenshot needed. Deliberately
 understated (a flat dark panel, no window chrome). Run from the repo root:
   python3 docs/gen-examples.py
 """
@@ -19,7 +19,7 @@ SEV = {
 TEXT, DIM = "#abb2bf", "#5c6370"
 BG, BORDER = "#282c34", "#21252b"
 FONT = "ui-monospace,'SF Mono',Menlo,Consolas,'DejaVu Sans Mono',monospace"
-FS, LH, PAD_X, PAD_T, PAD_B = 14, 22, 18, 16, 14
+FS, LH, PAD_X, PAD_T, PAD_B = 12, 19, 16, 14, 12
 CW = FS * 0.6
 MINCOLS = 50  # shared minimum width so sibling examples line up
 
@@ -112,8 +112,35 @@ suspicious = [
     "2",
 ]
 
+new_imports = [
+    "$ elfcheck --triage ./triage-info",
+    "Triage:",
+    "  [LOW]    partial RELRO (GOT not fully protected)",
+    "  [LOW]    no PIE (fixed load address)",
+    "  [LOW]    no stack canary",
+    "  [LOW]    CET not fully enabled (IBT/SHSTK)",
+    "  [INFO]   imports potentially unsafe string/format functions (strcpy/strcat/sprintf/vsprintf)",
+    "  [INFO]   imports insecure temporary-file name functions (mktemp/tmpnam/tempnam)",
+    "  Summary: 0 high, 0 medium, 4 low, 2 info",
+    "",
+    "$ echo $?",
+    "0",
+]
+
+new_disasm = [
+    "$ elfcheck --function example ./new-instructions.o",
+    "Disassembly of function example in section .text:",
+    "  0x0: 89 f8                         mov     eax, edi",
+    "  0x2: 39 f0                         cmp     eax, esi",
+    "  0x4: 0f 44 c6                      cmove   eax, esi",
+    "  0x7: 0f bc ca                      bsf     ecx, edx",
+    "  0xa: f3 45 0f bc c1                tzcnt   r8d, r9d",
+    "  0xf: 66 f3 45 0f bd 13             lzcnt   r10w, word [r11]",
+    "  0x15: c3                            ret",
+]
+
 # One shared width across every panel so the images line up side by side.
-ALL = (clean, vuln, entropy, suspicious)
+ALL = (clean, vuln, entropy, suspicious, new_imports, new_disasm)
 COLS = max(MINCOLS, max(len(l) for ex in ALL for l in ex))
 
 render(clean, "docs/triage-clean.svg",
@@ -124,3 +151,7 @@ render(suspicious, "docs/triage-suspicious.svg",
        "elfcheck triage of a suspicious binary: a yellow MED, a cyan LOW and a grey INFO finding, exits 2", COLS)
 render(entropy, "docs/entropy-packed.svg",
        "elfcheck entropy report: a high-entropy executable section flagged [high] in red", COLS)
+render(new_imports, "docs/triage-new-imports.svg",
+       "elfcheck triage showing non-gating INFO indicators for imported APIs", COLS)
+render(new_disasm, "docs/disasm-new-instructions.svg",
+       "elfcheck disassembly showing CMOVcc, BSF, TZCNT and LZCNT decoding", COLS)
